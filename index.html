@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#121614">
-<title>鏢眼計分</title>
+<title>實拍偵測計分</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <style>
@@ -52,9 +52,6 @@ header h1 span{color:var(--red)}
 .cr div{background:var(--bg);border-radius:4px;padding:1px 0}
 .cr .c{color:var(--green);font-weight:700}
 .turnbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.chip{font-family:var(--font-num);font-size:22px;font-weight:700;min-width:70px;text-align:center;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
-.chip.empty{color:var(--line)}
-.chip.d{border-color:var(--red)} .chip.t{border-color:var(--green)}
 .turn-total{font-family:var(--font-num);font-size:28px;font-weight:700;margin-left:4px}
 .hint{color:var(--muted);font-size:13px}
 .checkout{font-family:var(--font-num);font-size:20px;color:var(--warn)}
@@ -95,34 +92,89 @@ details summary{cursor:pointer;color:var(--muted);font-size:14px;min-height:32px
 .nums button,.mults button{font-family:var(--font-num);font-size:24px;font-weight:700;min-height:52px;padding:4px}
 .extra{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .extra button{min-height:52px}
+/* 比賽畫面（直放、走近看）：上方目前選手、三鏢，中間鏡頭，下方三個大按鈕 */
+.gear{min-height:40px;width:44px;padding:0;font-size:20px;margin-left:auto}
+.campill{font-size:12px;border-radius:99px;padding:3px 10px;border:1px solid var(--green);color:#9fe0bb;white-space:nowrap}
+.campill.warn{border-color:var(--warn);color:var(--warn)} .campill.err{border-color:var(--red);color:#ffb3ad}
+body.game .steps{display:none}
+body.game .toast{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 96px);font-size:16px;width:max-content}
+body.game .app{height:100dvh;min-height:0;grid-template-rows:auto auto minmax(0,1fr) auto;gap:8px}
+body.game .main{min-height:0;grid-template-columns:1fr}
+body.game .viewwrap{aspect-ratio:auto;height:100%;min-height:180px}
+body.game .panel{display:none}
+#scoreArea{display:flex;flex-direction:column;gap:6px}
+.curcard{background:var(--panel);border:2px solid var(--warn);border-radius:14px;padding:6px 14px;display:flex;align-items:center;gap:10px;min-width:0}
+.curcard .nm{font-weight:800;font-size:18px;min-width:0}
+.curcard .nm small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
+.curcard .v{margin-left:auto;font-family:var(--font-num);font-weight:700;font-size:clamp(60px,19vw,88px);line-height:.95;font-variant-numeric:tabular-nums}
+.curcard.done{border-color:var(--green)}
+.others{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:6px}
+.others:empty{display:none}
+.others div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px 10px;display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:13px;gap:6px;min-width:0}
+.others b{font-family:var(--font-num);font-size:26px;color:var(--fg);font-variant-numeric:tabular-nums}
+.others .cr{grid-column:1/-1}
+.darts{display:grid;grid-template-columns:repeat(3,1fr) .9fr;gap:6px}
+.chip{font-family:var(--font-num);font-size:28px;font-weight:700;line-height:1.1;text-align:center;padding:4px 2px 2px;border-radius:10px;border:1px solid var(--line);background:var(--panel);min-height:0}
+.chip small{display:block;font:400 11px var(--font-body);color:var(--muted)}
+.chip.empty{color:var(--line)} .chip.d{border-color:var(--red)} .chip.t{border-color:var(--green)}
+.chip.x{border-color:var(--red);background:#3a1714} .chip.x s{color:var(--muted);font-size:19px;margin-right:4px}
+.chip.m{border-color:var(--muted)} .chip.m.ghost{color:var(--muted);border-style:dashed}
+.chip.sum{background:none;border:none;color:var(--warn)}
+.coline{font-family:var(--font-num);font-size:19px;font-weight:700;color:var(--warn);min-height:1.3em}
+.coline.cn{font-family:var(--font-body);font-size:16px}
+.gamebar{display:flex;flex-direction:column;gap:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+.bigbtns{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px}
+.bigbtns button{font-size:20px;font-weight:800;padding:12px 0;border-radius:14px;min-height:64px;line-height:1.2}
+.bigbtns small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
+.bigbtns .primary small{color:#dff5e8}
+.demobar button{min-height:36px;padding:4px 10px;font-size:13px}
+.realign{position:absolute;inset:0;background:rgba(10,12,11,.6);display:grid;place-items:center;text-align:center;padding:16px;pointer-events:none}
+.realign b{font-size:18px;display:block}.realign small{display:block;color:var(--muted);margin-top:4px;font-size:13px}
+.spin{width:40px;height:40px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--warn);margin:0 auto 8px;animation:spin 1s linear infinite}
+.spin.okmark{animation:none;border-color:var(--green)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.menu{max-height:88dvh;overflow:auto;gap:0}
+.menu h3{margin-bottom:6px}
+.menu .it{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;background:none;border:none;border-bottom:1px solid var(--line);border-radius:0;padding:10px 4px;min-height:48px;text-align:left;font-size:15px}
+.menu .it small{color:var(--muted);font-size:12px;margin-right:auto}
+.menu .it span{color:var(--muted)} .menu .it.dan{color:#ffb3ad}
+.menu .log{margin:8px 0;max-height:120px;background:var(--bg);border-radius:8px;padding:6px 10px}
+.menu #btnMenuClose{margin-top:4px}
+input.sw{appearance:none;-webkit-appearance:none;width:44px;height:26px;border-radius:99px;background:var(--line);position:relative;flex:none;margin:0;cursor:pointer}
+input.sw::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#999;transition:left .15s}
+input.sw:checked{background:var(--green)} input.sw:checked::after{left:21px;background:#fff}
+@media (min-width:900px) and (orientation:landscape){
+  body.game .app{grid-template-columns:minmax(0,1.5fr) minmax(320px,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"hd hd" "main score" "main bar"}
+  body.game header{grid-area:hd} body.game #scoreArea{grid-area:score} body.game .main{grid-area:main} body.game .gamebar{grid-area:bar}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
 <div class="app">
   <header>
-    <h1>鏢眼<span>計分</span></h1>
-    <nav class="steps" aria-label="步驟">
+    <h1>實拍偵測<span>計分</span></h1>
+    <span class="campill" id="camPill" hidden>● 鏡頭穩定</span>
+    <nav class="steps" id="stepsNav" aria-label="步驟">
       <button id="tab-setup" aria-current="true">1 設定</button>
       <button id="tab-cal">2 校正靶面</button>
       <button id="tab-game">3 比賽</button>
     </nav>
+    <button class="gear" id="btnMenu" aria-label="選單" hidden>⚙</button>
   </header>
 
   <section id="scoreArea" hidden>
-    <div class="board-score" id="players"></div>
-    <div class="turnbar" style="margin-top:8px">
-      <div id="chips" class="turnbar"></div>
-      <div class="turn-total" id="turnTotal"></div>
-      <div class="checkout" id="checkout"></div>
-    </div>
-    <div class="banner" id="pullBanner" hidden style="margin-top:8px">請拔鏢，拔完會自動換下一位</div>
+    <div class="curcard" id="curCard"></div>
+    <div class="others" id="others"></div>
+    <div class="darts" id="chips"></div>
+    <div class="coline" id="coline"></div>
   </section>
 
   <div class="main">
     <div class="viewwrap" id="viewwrap">
       <canvas id="view"></canvas>
       <div class="status" id="status"></div>
+      <div class="realign" id="realign" hidden><div><div class="spin" id="realignSpin"></div><b id="realignMsg"></b><small id="realignSub"></small></div></div>
     </div>
 
     <!-- 設定 -->
@@ -218,33 +270,42 @@ details summary{cursor:pointer;color:var(--muted);font-size:14px;min-height:32px
       </details>
     </div>
 
-    <!-- 比賽 -->
-    <div class="panel" id="p-game" hidden>
-      <div class="btns">
-        <button id="btnInput">輸入一鏢</button>
-        <button id="btnMiss">脫靶（0 分）</button>
-        <button id="btnUndo">復原上一鏢</button>
-      </div>
-      <div class="btns">
-        <button id="btnEndTurn">結束這回合</button>
-        <button class="primary" id="btnCleared">已拔鏢，換下一位</button>
-      </div>
-      <p class="note">分數判錯時，點上方那一鏢的分數，用鍵盤選正確的分數。拔鏢後會自動換人，偵測不到時再按「已拔鏢」。還沒丟滿三鏢就開始拔鏢，會自動結束這回合；被前面的鏢擋住的鏢，拔掉前面那支後會自動補上。</p>
-      <div class="btns">
-        <label class="chk"><input type="checkbox" id="autoDetect" checked> 自動偵測飛鏢</label>
-        <label class="chk"><input type="checkbox" id="showDbg"> 顯示偵測過程</label>
-      </div>
-      <div class="btns" id="demoBtns" hidden>
-        <button id="btnThrow">模擬擲一鏢</button>
-        <button id="btnPull">模擬拔鏢</button>
-        <span class="hint" id="demoTruth"></span>
-      </div>
-      <div class="btns">
-        <button id="btnRef">重設參考畫面</button>
-        <button class="danger" id="btnNew">重新開局</button>
-      </div>
-      <div class="log" id="log"></div>
+  </div>
+
+  <div class="gamebar" id="gameBar" hidden>
+    <div class="btns demobar" id="demoBtns" hidden>
+      <button id="btnThrow">模擬擲鏢</button>
+      <button id="btnBounce">模擬彈出脫靶</button>
+      <button id="btnKnock">模擬打掉一鏢</button>
+      <button id="btnBump">模擬碰到手機</button>
+      <button id="btnPull">模擬拔鏢</button>
+      <span class="hint" id="demoTruth"></span>
     </div>
+    <div class="bigbtns">
+      <button id="btnMiss">脫靶<small>0 分</small></button>
+      <button id="btnFix">修正<small>改分數</small></button>
+      <button class="primary" id="btnNext">換人<small>拔鏢會自動換</small></button>
+    </div>
+  </div>
+</div>
+
+<!-- ⚙ 選單：少用的功能 -->
+<div class="sheet" id="menu" hidden>
+  <div class="pad menu" role="dialog" aria-label="選單">
+    <h3>選單</h3>
+    <button class="it" id="btnInput">輸入一鏢<span>›</span></button>
+    <button class="it" id="btnUndo">復原上一鏢<span>›</span></button>
+    <button class="it" id="btnEndTurn">結束這回合<small>還沒丟滿三鏢時用</small><span>›</span></button>
+    <label class="it">自動偵測飛鏢<input type="checkbox" class="sw" id="autoDetect" checked></label>
+    <label class="it">自動判定彈出的脫靶<small>鏢碰到靶後掉落</small><input type="checkbox" class="sw" id="autoBounce" checked></label>
+    <label class="it">語音報分<input type="checkbox" class="sw" id="menuSpeak" checked></label>
+    <label class="it">顯示偵測過程<input type="checkbox" class="sw" id="showDbg"></label>
+    <button class="it" id="btnRecal">重新校正靶面<span>›</span></button>
+    <button class="it" id="btnGoSetup">回到設定<small>換模式、人數、鏡頭</small><span>›</span></button>
+    <button class="it" id="btnRef">重設參考畫面<span>›</span></button>
+    <button class="it dan" id="btnNew">重新開局<span>›</span></button>
+    <div class="log" id="log"></div>
+    <button id="btnMenuClose">關閉</button>
   </div>
 </div>
 
@@ -258,6 +319,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:14px;min-height:32px
     <div class="extra">
       <button data-v="bull">外紅心 25</button><button data-v="dbull">內紅心 50</button><button data-v="miss">脫靶 0</button><button data-v="cancel">取消</button>
     </div>
+    <button class="danger" data-v="del" id="padDel" hidden>刪除這一鏢（誤判，沒有擲）</button>
   </div>
 </div>
 <div class="toast" id="toast" hidden></div>
@@ -431,6 +493,13 @@ const demo={canvas:document.createElement("canvas"),base:null,darts:[],truth:"",
     this.darts.push({x,y,tx:(Math.random()-.5)*16,ty:4+Math.random()*10,col:["#d33","#36c","#e9b500","#1a9"][this.darts.length%4]});
     this.truth=scoreAt(x,y).label; return this.truth;
   },
+  // 彈出脫靶：鏢碰到靶後往下掉，大約半秒後離開畫面
+  bounce(){const[x,y]=bpt(Math.random()*360,60+Math.random()*100);this.flyer={x,y,t0:performance.now()};this.truth="脫靶";},
+  // 新的一鏢把靶上的第一支鏢打掉
+  knock(){const old=this.darts.shift();this.throwDart();const nd=this.darts[this.darts.length-1];nd.x=old.x+8;nd.y=old.y+6;this.truth=scoreAt(nd.x,nd.y).label;
+    this.flyer={x:old.x,y:old.y,t0:performance.now(),col:old.col};},
+  // 手機被碰歪：鏡頭位置稍微改變
+  bump(){const C=this.cam.C;this.cam.C=[C[0]+25,C[1]-20,C[2]];this.base=null;},
   render(){
     if(!this.cam)this.setAngle($("demoAngle").value);
     if(!this.base)this.renderBase();
@@ -447,6 +516,9 @@ const demo={canvas:document.createElement("canvas"),base:null,darts:[],truth:"",
       seg(0,.2,2,"#707070");seg(.2,.5,6,"#2b2b2b");seg(.5,.78,3,"#ddd");
       const[fx,fy]=P(.74),[gx,gy]=P(1);const dx=gx-fx,dy=gy-fy,l=Math.hypot(dx,dy)||1,nx=-dy/l*11,ny=dx/l*11;
       g.fillStyle=d.col;g.beginPath();g.moveTo(fx,fy);g.lineTo(gx+nx,gy+ny);g.lineTo(gx-nx,gy-ny);g.closePath();g.fill();}
+    if(this.flyer){const t=(performance.now()-this.flyer.t0)/1000;if(t>.7)this.flyer=null;else{
+      const f=this.flyer,P=k=>this.project(f.x+20*t,f.y+2600*t*t+40*t+k*10,-60-40*t+k*-90);const[a,b]=P(0),[c,e]=P(1);
+      g.strokeStyle="#ddd";g.lineWidth=4;g.lineCap="round";g.beginPath();g.moveTo(a,b);g.lineTo(c,e);g.stroke();g.fillStyle=f.col||"#e9b500";g.beginPath();g.arc(c,e,7,0,7);g.fill();}}
     g.fillStyle="rgba(0,0,0,"+(Math.random()*0.025)+")";g.fillRect(0,0,this.W,this.H);
   }
 };
@@ -506,7 +578,7 @@ document.addEventListener("visibilitychange",async()=>{
 function stopSource(){if(src.stream){src.stream.getTracks().forEach(t=>t.stop());src.stream=null;}src.type=null;src.el=null;}
 function afterSource(){
   $("demoBtns").hidden=src.type!=="demo";
-  det.reset();cal.H=null;cal.Hinv=null;cal.pts=[];cal.ok=false;
+  det.reset();cal.H=null;cal.Hinv=null;cal.pts=[];cal.ok=false;recal.q0=0;recal.state="ok";
   try{navigator.wakeLock&&navigator.wakeLock.request("screen").catch(()=>{});}catch(e){}
   setStep("cal");
   waitReady(()=>runAuto(true));
@@ -706,7 +778,7 @@ function camModel(Hn){
   return{f,pose:{x:C[0],y:C[1],z:Math.abs(C[2])},project(X,Y,Z){const z=Z*side;const p=[r1[0]*X+r2[0]*Y+r3[0]*z+t[0],r1[1]*X+r2[1]*Y+r3[1]*z+t[1],r1[2]*X+r2[2]*Y+r3[2]*z+t[2]];return[(f*p[0]/p[2]+W/2)/W,(f*p[1]/p[2]+Hh/2)/Hh];}};
 }
 $("btnAuto").onclick=()=>{cal.manual=false;$("manualNote").hidden=true;cal.ok=false;$("calMsg").textContent="正在尋找鏢靶…";$("calMsg").className="calmsg";runAuto(false);};
-$("btnCalDone").onclick=()=>{store.set("cal."+src.type,cal.Hinv);if(!game.cfg)startGame();setStep("game");};
+$("btnCalDone").onclick=()=>{store.set("cal."+src.type,cal.Hinv);recal.baseline();if(!game.cfg)startGame();setStep("game");};
 $("btnManualCal").onclick=()=>{cal.manual=true;cal.ok=false;cal.pts=[];cal.H=cal.Hinv=null;$("btnCalDone").disabled=true;$("manualNote").hidden=false;const m=$("calMsg");m.className="calmsg";m.textContent="手動模式：請依序點 20、6、3、11 的雙倍外緣。";};
 document.querySelectorAll("[data-n]").forEach(b=>b.addEventListener("click",()=>nudge(b.dataset.n)));
 function nudge(kind){
@@ -719,10 +791,90 @@ function nudge(kind){
   cal.setH(H);cal.ok=true;
 }
 
+/* ========== 碰到手機後自動重新校正 ========== */
+const EXPECT=deg=>{const idx=Math.floor((((deg+9)%360)+360)%360/18);return idx%2===0?1:2;};
+const atFn=(cls,W,H)=>(x,y)=>{x=Math.floor(x);y=Math.floor(y);return(x<0||y<0||x>=W||y>=H)?-1:cls[y*W+x];};
+const sampleFn=at=>(H3,deg,r)=>{const[bx,by]=bpt(deg,r);const[x,y]=applyH(H3,bx,by);return at(x,y);};
+// 做法：每隔一秒多看一次紅綠圈是否還對在格線上。對不上了，就從原本的位置就近重新對齊；
+// 移動太多就整個重新找靶。對齊後把「空靶參考畫面」和每支鏢的位置一起搬過去，比賽不中斷。
+const recal={q0:0,last:0,suspect:false,fails:0,state:"ok",flashT:0,
+  baseline(){
+    try{const{cls,W,H}=auto.classify();this.q0=auto.quality(mul3([W,0,0,0,H,0,0,0,1],cal.Hinv),sampleFn(atFn(cls,W,H)),EXPECT);}catch(e){this.q0=0;}
+    this.state="ok";this.fails=0;this.suspect=false;this.last=performance.now();showRealign(null);setCamPill();
+  },
+  // 傳回 true：位置正確（或已重新對齊）；false：目前對不準靶
+  check(){
+    this.last=performance.now();this.suspect=false;
+    if(!cal.Hinv||!src.ready()||this.q0<.5)return true; // 校正時紅綠圈就不太清楚（例如手動校正），不做自動追蹤
+    const{cls,W,H}=auto.classify();const at=atFn(cls,W,H),sample=sampleFn(at);
+    const Hb=mul3([W,0,0,0,H,0,0,0,1],cal.Hinv);const q=auto.quality(Hb,sample,EXPECT);
+    if(q>=this.q0-.08){if(this.state!=="ok"){this.state="ok";this.fails=0;showRealign(null);setCamPill();det.ref=null;det.prev=null;}return true;}
+    const need=Math.max(.55,this.q0-.1);
+    let H2=auto.optimize(Hb,at,EXPECT),q2=H2?auto.quality(H2,sample,EXPECT):0;
+    if(q2<need){const res=auto.run();if(res.ok){H2=mul3([W,0,0,0,H,0,0,0,1],res.H);q2=res.q;}}
+    if(H2&&q2>=need){
+      applyRecal(mul3([1/W,0,0,0,1/H,0,0,0,1],H2));this.q0=q2;this.state="ok";this.fails=0;setCamPill();
+      log("手機移動了，已自動重新校正");showRealign("ok");return true;}
+    if(++this.fails>=3&&this.state!=="lost"){this.state="lost";setCamPill();showRealign("lost");log("對不準靶，暫停偵測");}
+    else if(this.state==="ok"){this.state="moving";setCamPill();}
+    return false;
+  }
+};
+function setCamPill(){const p=$("camPill");const m={ok:["● 鏡頭穩定",""],moving:["● 重新校正中","warn"],lost:["● 對不準靶","err"]}[recal.state];p.textContent=m[0];p.className="campill "+m[1];}
+let realignT=0;
+function showRealign(kind){const el=$("realign");clearTimeout(realignT);if(!kind){el.hidden=true;return;}
+  el.hidden=false;$("realignSpin").className="spin"+(kind==="ok"?" okmark":"");
+  if(kind==="ok"){$("realignMsg").textContent="手機移動了，已自動重新校正";$("realignSub").textContent="比賽繼續，可以擲鏢";realignT=setTimeout(()=>el.hidden=true,1600);}
+  else{$("realignMsg").textContent="對不準靶，暫停偵測";$("realignSub").textContent="請讓整個靶入鏡、不要擋住。一直對不準時，按右上角 ⚙ →「重新校正靶面」";}}
+// 換上新的校正：舊畫面的每一點 → 靶面 → 新畫面，把空靶參考畫面和鏢的位置搬過去
+function applyRecal(Hn){
+  const oldHinv=cal.Hinv,oldH=cal.H,er=det.emptyRef,oldPH=det.PH;
+  const blobs=new Map();for(const b of det.turnBlobs)blobs.set(b,null);
+  cal.setH(Hn);try{store.set("cal."+src.type,cal.Hinv);}catch(e){}
+  if(!det.mask)return;
+  const W=PW,H=det.PH,cur=det.grab();
+  const moveIdx=i=>{const[X,Y]=applyH(oldH,(i%W+.5)/W,(((i/W)|0)+.5)/oldPH);const[u,v]=applyH(cal.Hinv,X,Y);const x=Math.floor(u*W),y=Math.floor(v*H);return(x<0||y<0||x>=W||y>=H)?-1:y*W+x;};
+  const dartsOn=det.turnBlobs.length>0||(game.st&&(game.st.turn.length>0||det.state==="clear"));
+  det.warped=false;
+  if(er&&!dartsOn)det.emptyRef=cur.slice();
+  else if(er){det.warped=true;const ne=cur.slice();for(const i of det.maskIdx){const[X,Y]=applyH(cal.H,(i%W+.5)/W,(((i/W)|0)+.5)/H);const[u,v]=applyH(oldHinv,X,Y);const x=Math.floor(u*W),y=Math.floor(v*oldPH);
+      if(x>=0&&y>=0&&x<W&&y<oldPH){const j=(y*W+x)*3;ne[i*3]=er[j];ne[i*3+1]=er[j+1];ne[i*3+2]=er[j+2];}}
+    det.emptyRef=ne;}
+  for(const b of blobs.keys()){const nb=[];const seen=new Set();for(const i of b){const j=moveIdx(i);if(j>=0&&!seen.has(j)){seen.add(j);nb.push(j);}}blobs.set(b,nb);}
+  det.turnBlobs=det.turnBlobs.map(b=>blobs.get(b)||b);
+  for(const e of game.events){const b=BLOBS.get(e);if(b&&blobs.has(b))BLOBS.set(e,blobs.get(b));}
+  det.ref=cur;det.prev=cur;det.lastFull=null;det.pending=null;fast.build();
+}
+// 觸控螢幕最容易碰歪手機：每次點完都檢查一次
+document.addEventListener("pointerdown",()=>{if(step==="game")recal.suspect=true;},true);
+
+/* ========== 彈出脫靶：用較快的頻率（約每秒 30 張）看靶附近有沒有「一閃即逝的小東西」 ========== */
+// 鏢碰到靶後彈開、掉到地上：靶附近出現很小、很快的變化，之後靶上卻沒有多一支鏢 → 記一鏢脫靶
+const fast={W:160,H:120,canvas:document.createElement("canvas"),ctx:null,mask:null,nM:0,prev:null,lastBig:0,blip:0,used:0,
+  build(){this.prev=null;if(!src.type||!cal.H){this.mask=null;return;}const[w,h]=src.size();this.H=Math.max(40,Math.round(this.W*h/w));
+    this.canvas.width=this.W;this.canvas.height=this.H;this.ctx=this.canvas.getContext("2d",{willReadFrequently:true});
+    const m=[];for(let y=0;y<this.H;y++)for(let x=0;x<this.W;x++){const[X,Y]=applyH(cal.H,(x+.5)/this.W,(y+.5)/this.H);if(Math.hypot(X,Y)<235)m.push(y*this.W+x);}
+    this.mask=Int32Array.from(m);this.nM=m.length;},
+  step(){
+    if(step!=="game"||!this.mask||!src.ready()||!$("autoDetect").checked)return;
+    const g=this.ctx;g.drawImage(src.el,0,0,this.W,this.H);const d=g.getImageData(0,0,this.W,this.H).data;
+    const gray=new Uint8Array(this.W*this.H);for(const i of this.mask){const j=i*4;gray[i]=(d[j]+d[j+1]+d[j+2])/3;}
+    const p=this.prev;this.prev=gray;if(!p)return;
+    let n=0,x0=1e9,x1=-1,y0=1e9,y1=-1;for(const i of this.mask){if(Math.abs(gray[i]-p[i])>22){n++;const x=i%this.W,y=(i/this.W)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
+    const now=performance.now();
+    if(n>this.nM*.1){this.lastBig=now;return;}
+    if(n>=4&&n<=this.nM*.04&&Math.max(x1-x0,y1-y0)<this.W*.35&&now-this.lastBig>700)this.blip=now;
+  },
+  fresh(now){return this.blip>this.used&&now-this.blip>650&&now-this.blip<4000&&this.lastBig<this.blip;},
+  consume(){this.used=Math.max(this.blip,performance.now());}
+};
+setInterval(()=>{try{fast.step();}catch(e){console.error(e);}},33);
+
 /* ========== 偵測 ========== */
+const BLOBS=new WeakMap(); // 每一鏢（事件）在畫面上的變化區塊，用來判斷鏢有沒有掉
 const PW=480;
 const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,maskIdx:null,ref:null,emptyRef:null,prev:null,
-  state:"off",stable:0,clearTicks:0,lastStatus:"",blob:null,turnBlobs:[],T:16,noise:2,
+  state:"off",stable:0,clearTicks:0,lastStatus:"",blob:null,turnBlobs:[],T:16,noise:2,peak:0,lastPeak:0,moved:false,moveEnded:false,
   reset(){this.ref=this.emptyRef=this.prev=null;this.state="off";this.stable=0;this.turnBlobs=[];},
   buildMask(){
     if(!src.type||!cal.H){this.mask=null;return;}
@@ -730,7 +882,7 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
     this.ctx=this.canvas.getContext("2d",{willReadFrequently:true});
     const m=new Uint8Array(PW*this.PH),idx=[];
     for(let y=0;y<this.PH;y++)for(let x=0;x<PW;x++){const[X,Y]=applyH(cal.H,(x+.5)/PW,(y+.5)/this.PH);if(Math.hypot(X,Y)<200){m[y*PW+x]=1;idx.push(y*PW+x);}}
-    this.mask=m;this.maskIdx=Int32Array.from(idx);this.ref=this.emptyRef=this.prev=null;
+    this.mask=m;this.maskIdx=Int32Array.from(idx);this.ref=this.emptyRef=this.prev=null;fast.build();
   },
   grab(){
     const g=this.ctx;g.drawImage(src.el,0,0,PW,this.PH);const d=g.getImageData(0,0,PW,this.PH).data;const n=PW*this.PH;
@@ -738,8 +890,11 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
   },
   offset(a,b){let s=0,c=0;const I=this.maskIdx;for(let k=0;k<I.length;k+=3){const i=I[k]*3;s+=a[i]+a[i+1]+a[i+2]-b[i]-b[i+1]-b[i+2];c++;}return c?s/c/3:0;},
   px(a,b,i,off){i*=3;return Math.max(Math.abs(a[i]-b[i]-off),Math.abs(a[i+1]-b[i+1]-off),Math.abs(a[i+2]-b[i+2]-off));},
+  // 跟空靶比較是否「恢復原樣」；重新校正搬過去的空靶畫面可能差一兩個像素，就容許附近的像素也算
+  pxE(a,i,off){const E=this.emptyRef;let m=this.px(a,E,i,off);if(!this.warped||m<=this.T*1.3)return m;const W=PW,n=E.length/3;
+    for(const j of[i-1,i+1,i-W,i+W,i-W-1,i-W+1,i+W-1,i+W+1]){if(j<0||j>=n)continue;const v=this.px(a,E,j,off);if(v<m)m=v;}return m;},
   count(a,b,off){let c=0;const I=this.maskIdx,T=this.T;for(let k=0;k<I.length;k++){if(this.px(a,b,I[k],off)>T)c++;}return c;},
-  arm(keepEmpty){ if(!this.mask) return; const cur=this.grab(); this.ref=cur; if(!keepEmpty||!this.emptyRef){this.emptyRef=cur.slice();this.turnBlobs=[];} this.state="ready"; this.stable=0; },
+  arm(keepEmpty){ if(!this.mask) return; const cur=this.grab(); this.ref=cur; if(!keepEmpty||!this.emptyRef){this.emptyRef=cur.slice();this.turnBlobs=[];this.warped=false;} this.state="ready"; this.stable=0; fast.consume(); },
   tick(){
     if(!this.mask||!src.ready()) return;
     const cur=this.grab();
@@ -750,36 +905,66 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
       this.T=Math.max(11,Math.min(38,9+4*this.noise)); }
     this.prev=cur;
     const nM=this.maskIdx.length,minA=Math.max(10,nM*0.0012),maxA=nM*0.22,still=motion<Math.max(5,nM*0.0008);
+    const now=performance.now();
+    // 記下每一段「動作」的最大範圍：有手伸進來（拔鏢）範圍會很大；鏢自己掉下來範圍很小
+    if(!still){this.peak=Math.max(this.peak,motion);this.moved=true;if(motion>nM*.25)recal.suspect=true;}
+    else if(this.moved){this.lastPeak=this.peak;this.peak=0;this.moved=false;this.moveEnded=true;}
+    // 手機有沒有被碰歪：剛有大動作、剛點過螢幕，或每 1.5 秒，在畫面靜止時檢查一次
+    if(still&&(recal.suspect||now-recal.last>1500||recal.state!=="ok")&&(recal.state==="ok"||now-recal.last>700)){
+      const H0=cal.Hinv;const ok=recal.check();
+      if(!ok){setStatus(recal.state==="lost"?"對不準靶，暫停偵測":"重新對準中…","err");this.stable=0;return;}
+      if(cal.Hinv!==H0)return; // 剛換了新的校正，下一張畫面再繼續
+    }
+    if(recal.state!=="ok"){this.stable=0;return;}
+    const lowMove=this.lastPeak<nM*.04;
     if(this.state==="ready"){
       if(!this.ref){this.arm(true);return;}
       const off=this.offset(cur,this.ref),d=this.count(cur,this.ref,off);
-      if(d<minA){this.stable=0;if(d<minA/3&&still){const r=this.ref;for(let i=0;i<r.length;i++)r[i]=r[i]*.92+cur[i]*.08;}setStatus("等待飛鏢","ok");return;}
+      if(d<minA){this.stable=0;if(d<minA/3&&still){const r=this.ref;for(let i=0;i<r.length;i++)r[i]=r[i]*.92+cur[i]*.08;}
+        // 靶附近剛有一閃即逝的小東西，靶上卻沒有多一支鏢：鏢碰到靶後彈開了
+        if(still&&$("autoBounce").checked&&fast.fresh(now)&&game.st&&!game.st.finished&&game.st.turn.length<3){fast.consume();onBounce();return;}
+        setStatus("等待飛鏢","ok");return;}
       if(!still){this.stable=0;setStatus("偵測到動作…","warn");return;}
       if(++this.stable<3) return;
       this.stable=0;
-      if(d>maxA){setStatus("畫面變化太大（有人擋住或鏡頭移動？）","err");return;}
+      if(d>maxA){setStatus("畫面變化太大（有人擋住或鏡頭移動？）","err");recal.suspect=true;return;}
+      fast.consume();
+      // 已經插在靶上的鏢不見了（沒有手伸進來）：被後面的鏢打掉，或自己掉下來 → 那一鏢不算分
+      if(lowMove&&this.emptyRef){const fell=this.fallenCheck(cur);if(fell.length){
+        for(const f of fell)for(const i of f.blob){const k=i*3;this.ref[k]=cur[k];this.ref[k+1]=cur[k+1];this.ref[k+2]=cur[k+2];}
+        this.turnBlobs=this.turnBlobs.filter(b=>!fell.some(f=>f.blob===b));
+        markFallen(fell);if(this.count(cur,this.ref,off)<minA){this.ref=cur;return;}}}
       // 變化的地方恢復成空靶的樣子：是有人在拔鏢，不是新的一鏢
-      if(this.emptyRef&&game.st&&game.st.turn.length){const ch=[];const I=this.maskIdx;for(let k=0;k<I.length;k++)if(this.px(cur,this.ref,I[k],off)>this.T)ch.push(I[k]);
+      if(!lowMove&&this.emptyRef&&game.st&&game.st.turn.length){const ch=[];const I=this.maskIdx;for(let k=0;k<I.length;k++)if(this.px(cur,this.ref,I[k],off)>this.T)ch.push(I[k]);
         if(this.isRemoval(cur,ch)){const before=this.ref;this.ref=cur;onTakeout(before,cur);return;}}
       const tip=this.findTip(cur,this.ref,off);
-      if(tip&&tip.noise){this.ref=cur;setStatus("忽略："+this.dbg.why,"warn");return;}
+      if(tip&&tip.noise){this.ref=cur;setStatus("忽略："+this.dbg.why,"warn");if(this.dbg.why==="畫面晃動或光線變化")recal.suspect=true;return;}
       if(!tip){if(this.dbg&&this.dbg.why==="變化範圍太大")setStatus("有東西擋在靶前","warn");else this.ref=cur;return;}
       this.ref=cur;
-      this.turnBlobs.push(this.blob);onDetected(tip);
+      this.turnBlobs.push(this.blob);onDetected(tip,this.blob);
     } else if(this.state==="clear"){
       setStatus("等待拔鏢…","warn");
       if(!still){this.clearTicks=0;this.clearStill=0;this.revealLock=false;return;}
+      // 三鏢都丟完、還沒拔鏢時，有一支自己掉下來（沒有手伸進來）
+      if(this.moveEnded){this.moveEnded=false;if(lowMove){const fell=this.fallenCheck(cur);if(fell.length&&fell.length<this.turnBlobs.length){markFallen(fell);this.turnBlobs=this.turnBlobs.filter(b=>!fell.some(f=>f.blob===b));return;}}}
       // 拔掉前面的鏢後，原本被擋住的鏢露出來了：補算進上一回合
       if(++this.clearStill>=3&&this.lastFull&&!this.revealLock&&(this.checkRevealed(cur)||this.pending))return;
       const off=this.offset(cur,this.emptyRef);
       // 判斷拔鏢：本回合每支鏢原本的位置都恢復成空靶的樣子
       let cleared;
-      if(this.turnBlobs.length){cleared=this.turnBlobs.every(b=>{let ok=0;for(const i of b)if(this.px(cur,this.emptyRef,i,off)<=this.T*1.3)ok++;return ok>=b.length*.75;});}
+      if(this.turnBlobs.length){cleared=this.turnBlobs.every(b=>{let ok=0;for(const i of b)if(this.pxE(cur,i,off)<=this.T*1.3)ok++;return ok>=b.length*.75;});}
       else cleared=this.count(cur,this.emptyRef,off)<minA*4;
       if(cleared){if(++this.clearTicks>=3){this.clearTicks=0;onCleared(true);}}else this.clearTicks=0;
     }
   },
-  isRemoval(cur,blob){if(!blob||!blob.length)return false;const off=this.offset(cur,this.emptyRef);let ok=0;for(const i of blob)if(this.px(cur,this.emptyRef,i,off)<=this.T*1.3)ok++;return ok>=blob.length*.7;},
+  // 目前畫面上顯示的這幾鏢裡，原本位置已經變回空靶樣子的（鏢不見了）
+  fallenCheck(cur){const out=[];if(!this.emptyRef||!game.st)return out;const off=this.offset(cur,this.emptyRef);
+    const offR=this.ref?this.offset(this.ref,this.emptyRef):0;
+    for(const i of shownEventIdx()){const ev=game.events[i];const b=BLOBS.get(ev);if(!b||ev.fell||b.length<6)continue;
+      let ok=0,was=0;for(const j of b){if(this.pxE(cur,j,off)<=this.T*1.3)ok++;if(this.ref&&this.px(this.ref,this.emptyRef,j,offR)>this.T)was++;}
+      if(ok>=b.length*.75&&(!this.ref||was>=b.length*.3))out.push({ev,blob:b});}
+    return out;},
+  isRemoval(cur,blob){if(!blob||!blob.length)return false;const off=this.offset(cur,this.emptyRef);let ok=0;for(const i of blob)if(this.pxE(cur,i,off)<=this.T*1.3)ok++;return ok>=blob.length*.7;},
   // 找出「跟空靶不同、也跟拔鏢前不同」的區塊：拔掉前面的鏢後才露出來的鏢
   // 回合提早結束後（還沒丟滿三鏢就開始拔），檢查靶上有沒有「不屬於已計分的鏢」的鏢：
   // 通常是被前面的鏢擋住、拔掉前面那支才露出來的鏢
@@ -802,7 +987,7 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
     if(!cand){this.pending=null;return false;}
     // 連續兩次都在同一個位置看到，才補上（避免手或陰影造成誤判）
     const P=this.pending;
-    if(P&&Math.hypot(P.tip[0]-cand.tip[0],P.tip[1]-cand.tip[1])<.02){if(++P.n>=2){this.pending=null;this.turnBlobs.push(cand.blob);this.revealLock=true;this.dbg={blob:cand.blob,tip:cand.tip,why:"補上被擋住的鏢"};addMissedDart(cand.tip);return true;}}
+    if(P&&Math.hypot(P.tip[0]-cand.tip[0],P.tip[1]-cand.tip[1])<.02){if(++P.n>=2){this.pending=null;this.turnBlobs.push(cand.blob);this.revealLock=true;this.dbg={blob:cand.blob,tip:cand.tip,why:"補上被擋住的鏢"};addMissedDart(cand.tip,cand.blob);return true;}}
     else this.pending={tip:cand.tip,n:1};
     return false;
   },
@@ -859,14 +1044,14 @@ setInterval(()=>{try{if(src.type==="demo")demo.render();if($("autoDetect").check
 const game={cfg:null,events:[],st:null,showingPrev:false};
 function startGame(){game.cfg=newGameConfig();game.events=[];recompute();det.state="ready";det.ref=null;det.emptyRef=null;det.turnBlobs=[];$("log").innerHTML="";log("開局："+modeName(game.cfg));}
 function modeName(c){return c.is01?c.type+(c.doubleOut?"（雙倍出局）":"")+(c.doubleIn?"（雙倍進場）":""):c.type==="cricket"?"Cricket":"Count Up";}
-function onDetected([u,v]){
+function onDetected([u,v],blob){
   if(!game.st||game.st.finished||det.state!=="ready") return;
   const[x,y]=applyH(cal.H,u,v);const s=scoreAt(x,y);
-  addDart({x,y,...s,auto:true});
+  addDart({x,y,...s,auto:true},blob);
   if(src.type==="demo") $("demoTruth").textContent="實際落點 "+demo.truth+"，偵測 "+s.label+(demo.truth===s.label?" ✓":" ✗");
 }
-function addDart(d){
-  const before=game.st; game.events.push({t:"dart",...d}); recompute();
+function addDart(d,blob){
+  const before=game.st; const ev={t:"dart",...d}; game.events.push(ev); if(blob)BLOBS.set(ev,blob); recompute();
   const st=game.st; const pIdx=before.cur; log(before.P[pIdx].name+"："+d.label+(d.auto?"（自動）":"（手動）"));
   beep(d.val>0);
   afterChange(pIdx);
@@ -880,6 +1065,21 @@ function afterChange(pIdx){
   if(st.turnEnded||st.finished){if(det.state!=="clear"){det.lastFull=det.ref;det.clearStill=0;det.pending=null;}det.state="clear";det.clearTicks=0;}
   renderScore();
 }
+// 鏢碰到靶後彈開掉落：記一鏢脫靶
+function onBounce(){
+  if(!game.st||game.st.finished||det.state!=="ready")return;
+  addDart({x:999,y:999,seg:0,mult:0,val:0,label:"脫靶",auto:true,bounce:true});
+  toast("鏢碰到靶後掉落，記為脫靶（判錯請點格子修正）",3000);
+}
+// 已計分的鏢掉了（被後面的鏢打掉或自己掉下來）：照規則改成 0 分，但仍算丟了一鏢
+function markFallen(list){
+  const idx=shownEventIdx();const names=[];
+  for(const{ev}of list){const k=idx.indexOf(game.events.indexOf(ev));names.push("第 "+(k+1)+" 鏢");
+    Object.assign(ev,{fell:true,orig:ev.label,seg:0,mult:0,val:0,label:"掉鏢"});log("掉鏢："+ev.orig+" 改為 0 分");}
+  const wasEnded=game.st.turnEnded;recompute();
+  toast(names.join("、")+"被打掉，不算分（判錯請點格子修正）",3500);say("掉鏢，不算分");beep(false);
+  if(game.st.turnEnded&&!wasEnded)afterChange(game.st.cur);
+}
 // 回合還沒丟滿三鏢就開始拔鏢（通常是有一鏢被擋住沒偵測到）：自動結束這回合，等拔鏢時再補抓
 function onTakeout(before,cur){
   const st=game.st;
@@ -891,8 +1091,8 @@ function onTakeout(before,cur){
 function canAddMissed(){const st=game.st;if(!st||st.finished||!game.events.length)return false;
   const last=game.events[game.events.length-1];if(last.t!=="end")return false;
   const p=st.P[(st.cur-1+st.P.length)%st.P.length];return p.lastTurn&&p.lastTurn.darts.length<3&&p.lastTurn.flag!=="bust";}
-function addMissedDart([u,v]){
-  const[x,y]=applyH(cal.H,u,v);const s=scoreAt(x,y);const d={t:"dart",x,y,...s,auto:true,revealed:true};
+function addMissedDart([u,v],blob){
+  const[x,y]=applyH(cal.H,u,v);const s=scoreAt(x,y);const d={t:"dart",x,y,...s,auto:true,revealed:true};if(blob)BLOBS.set(d,blob);
   const pIdx=(game.st.cur-1+game.st.P.length)%game.st.P.length;
   const ev=game.events.slice(0,-1);ev.push(d);
   // 補上後若剛好三鏢（或爆鏢、收鏢），回合會自己結束，就不再需要「結束回合」
@@ -905,7 +1105,7 @@ function onCleared(auto){
   if(auto&&det.state!=="clear")return;
   det.arm(false); setStatus("等待飛鏢","ok");
   game.showingPrev=false;renderScore();
-  if(game.st&&game.st.finished){toast("比賽結束，按「重新開局」再來一場");return;}
+  if(game.st&&game.st.finished){toast("比賽結束，按右上角 ⚙ →「重新開局」再來一場");return;}
   if(game.st){toast("輪到 "+game.st.P[game.st.cur].name,1500);if(auto)say("換"+game.st.P[game.st.cur].name);}
 }
 function recompute(){game.st=replay(game.cfg,game.events);game.showingPrev=game.st.turnEnded||game.st.finished;renderScore();saveGame();}
@@ -915,16 +1115,30 @@ function restoreGame(){const g=store.get("game",null);if(!g||!g.cfg||!Array.isAr
   try{game.cfg=g.cfg;game.events=g.events;game.st=replay(game.cfg,game.events);}catch(e){game.cfg=null;game.events=[];game.st=null;return false;}
   if(game.st.finished){game.cfg=null;game.events=[];game.st=null;return false;}
   game.showingPrev=false;det.state="off";$("log").innerHTML="";log("接續上次的比賽："+modeName(game.cfg));renderScore();return true;}
-$("btnMiss").onclick=()=>{if(!game.st||game.st.finished||det.state==="clear")return toast("請先拔鏢");addDart({x:999,y:999,seg:0,mult:0,val:0,label:"脫靶"});};
-$("btnInput").onclick=()=>{if(!game.st||game.st.finished||det.state==="clear")return toast("請先拔鏢");openPad(-1);};
-$("btnUndo").onclick=()=>{if(!game.events.length)return;const e=game.events.pop();recompute();log("復原："+(e.label||"結束回合"));
-  if(e.auto&&det.turnBlobs.length)det.turnBlobs.pop();
+const blocked=()=>!game.st||game.st.finished||det.state==="clear";
+$("btnMiss").onclick=()=>{if(blocked())return toast(game.st&&game.st.finished?"比賽結束了":"請先拔鏢");addDart({x:999,y:999,seg:0,mult:0,val:0,label:"脫靶"});};
+$("btnFix").onclick=()=>{const n=shownDarts().length;if(n)openPad(n-1);else if(!blocked())openPad(-1);else toast("目前沒有可以修正的鏢");};
+// 換人：拔完鏢沒自動換時按；回合還沒丟滿三鏢也可以直接換（沒丟的鏢算脫靶）
+$("btnNext").onclick=()=>{if(!game.st)return;if(game.st.finished)return toast("比賽結束，按 ⚙ →「重新開局」再來一場");
+  if(det.state!=="clear"&&!game.showingPrev){const p=game.st.cur;game.events.push({t:"end"});recompute();afterChange(p);}
+  det.state="clear";onCleared(false);};
+$("btnInput").onclick=()=>{closeMenu();if(blocked())return toast("請先拔鏢");openPad(-1);};
+$("btnUndo").onclick=()=>{closeMenu();if(!game.events.length)return;const e=game.events.pop();recompute();log("復原："+(e.label||"結束回合"));
+  if(e.auto&&BLOBS.has(e))det.turnBlobs=det.turnBlobs.filter(b=>b!==BLOBS.get(e));
   if(!game.st.turnEnded){det.state="ready";det.ref=null;}};
-$("btnEndTurn").onclick=()=>{if(!game.st||game.st.finished||det.state==="clear")return;const p=game.st.cur;game.events.push({t:"end"});recompute();afterChange(p);};
-$("btnCleared").onclick=()=>{det.state="clear";onCleared(false);};
-$("btnRef").onclick=()=>{det.arm(false);toast("已用目前畫面當作參考");};
-let confirmNew=0;$("btnNew").onclick=()=>{const now=Date.now();if(now-confirmNew>3000&&game.events.length){confirmNew=now;toast("再按一次確認重新開局");return;}confirmNew=0;startGame();det.arm(false);};
+$("btnEndTurn").onclick=()=>{closeMenu();if(blocked())return;const p=game.st.cur;game.events.push({t:"end"});recompute();afterChange(p);};
+$("btnRef").onclick=()=>{closeMenu();det.arm(false);toast("已用目前畫面當作參考");};
+let confirmNew=0;$("btnNew").onclick=()=>{const now=Date.now();if(now-confirmNew>3000&&game.events.length){confirmNew=now;toast("再按一次確認重新開局");return;}confirmNew=0;closeMenu();startGame();det.arm(false);};
+$("btnRecal").onclick=()=>{closeMenu();setStep("cal");};
+$("btnGoSetup").onclick=()=>{closeMenu();setStep("setup");};
+$("btnMenu").onclick=()=>{$("menuSpeak").checked=$("speak").checked;$("menu").hidden=false;};
+function closeMenu(){$("menu").hidden=true;}
+$("btnMenuClose").onclick=closeMenu;$("menu").addEventListener("click",e=>{if(e.target.id==="menu")closeMenu();});
+$("menuSpeak").addEventListener("change",()=>{$("speak").checked=$("menuSpeak").checked;saveSettings();});
 $("btnThrow").onclick=()=>{demo.throwDart();if(!$("autoDetect").checked)$("demoTruth").textContent="實際落點 "+demo.truth;};
+$("btnBounce").onclick=()=>{demo.bounce();$("demoTruth").textContent="實際：彈出脫靶";};
+$("btnKnock").onclick=()=>{if(!demo.darts.length)return toast("靶上要先有鏢");demo.knock();$("demoTruth").textContent="實際：打掉一鏢，新鏢 "+demo.truth;};
+$("btnBump").onclick=()=>{demo.bump();toast("模擬手機被碰歪");};
 $("btnPull").onclick=()=>{demo.darts=[];};
 
 let actx=null;function beep(hit){try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=hit?880:220;g.gain.value=.08;o.connect(g).connect(actx.destination);o.start();o.stop(actx.currentTime+.09);}catch(e){}}
@@ -933,17 +1147,22 @@ let actx=null;function beep(hit){try{actx=actx||new(window.AudioContext||window.
 let pad={k:-1,mult:1};
 (function(){const box=$("padNums");for(let n=1;n<=20;n++){const b=document.createElement("button");b.textContent=n;b.onclick=()=>padPick(n,pad.mult);box.appendChild(b);}})();
 document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{pad.mult=+b.dataset.m;document.querySelectorAll("[data-m]").forEach(x=>x.classList.toggle("on",x===b));});
-document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{const v=b.dataset.v;if(v==="cancel")return closePad();if(v==="bull")padPick(25,1);else if(v==="dbull")padPick(25,2);else padPick(0,0);});
+document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{const v=b.dataset.v;if(v==="cancel")return closePad();if(v==="del")return padDelete();if(v==="bull")padPick(25,1);else if(v==="dbull")padPick(25,2);else padPick(0,0);});
 $("sheet").addEventListener("click",e=>{if(e.target.id==="sheet")closePad();});
 function openPad(k){pad={k,mult:1};document.querySelectorAll("[data-m]").forEach(x=>x.classList.toggle("on",x.dataset.m==="1"));
-  $("padTitle").textContent=k<0?"輸入一鏢":"修正第 "+(k+1)+" 鏢（目前 "+(shownDarts()[k]||{}).label+"）";$("sheet").hidden=false;}
+  const d=shownDarts()[k]||{};$("padDel").hidden=k<0;
+  $("padTitle").textContent=k<0?"輸入一鏢":"修正第 "+(k+1)+" 鏢（目前 "+d.label+(d.fell?"，原本 "+d.orig:"")+"）";$("sheet").hidden=false;}
+// 誤判的鏢（例如沒有擲卻判成彈出脫靶）：整鏢刪掉
+function padDelete(){const idx=shownEventIdx()[pad.k];closePad();if(idx==null)return;const e=game.events[idx];
+  game.events.splice(idx,1);if(BLOBS.has(e))det.turnBlobs=det.turnBlobs.filter(b=>b!==BLOBS.get(e));recompute();log("刪除："+e.label);
+  if(!game.st.turnEnded&&!game.st.finished){det.state="ready";det.ref=null;game.showingPrev=false;renderScore();}}
 function closePad(){$("sheet").hidden=true;}
 function padPick(seg,mult){
   const d=makeDart(seg,mult);closePad();
   if(pad.k<0){addDart({x:999,y:999,...d,auto:false});return;}
   const idx=shownEventIdx()[pad.k];if(idx==null)return;
   const wasEnded=game.st.turnEnded;const p=game.showingPrev?(game.st.cur-1+game.st.P.length)%game.st.P.length:game.st.cur;
-  Object.assign(game.events[idx],d,{auto:false,fixed:true});recompute();log("修正為 "+d.label);
+  const ev=game.events[idx];delete ev.fell;delete ev.orig;delete ev.bounce;Object.assign(ev,d,{auto:false,fixed:true});recompute();log("修正為 "+d.label);
   // 修正後若回合狀態改變（例如變成爆鏢或收鏢），跟著處理
   if(game.st.turnEnded&&!wasEnded)afterChange(p);
 }
@@ -951,29 +1170,40 @@ function shownDarts(){const st=game.st;if(!st)return[];if(st.turn.length)return 
 function shownEventIdx(){const n=shownDarts().length;const out=[];for(let i=game.events.length-1;i>=0&&out.length<n;i--){const e=game.events[i];if(e.t==="end"){if(out.length)break;continue;}out.unshift(i);}return out;}
 
 function renderScore(){
-  const st=game.st,c=game.cfg;$("scoreArea").hidden=!st;if(!st)return;
-  const wrap=$("players");wrap.innerHTML="";
-  st.P.forEach((p,i)=>{
-    const card=document.createElement("div");card.className="pcard"+(i===st.cur&&!st.finished?" active":"");
-    const nm=document.createElement("div");nm.className="nm";const a=document.createElement("span");a.textContent=p.name+(st.finished&&st.winner===i?" 🏆":"");
-    const b=document.createElement("span");b.textContent=c.is01?"":"R"+Math.min(st.round,c.rounds)+"/"+c.rounds;nm.append(a,b);
-    const big=document.createElement("div");big.className="big";big.textContent=c.is01?p.rem:p.score;
-    const sub=document.createElement("div");sub.className="sub";
-    if(c.is01){const avg=p.darts?(p.scored/p.darts*3).toFixed(1):"–";sub.textContent="平均 "+avg+(p.lastTurn?"　上回 "+(p.lastTurn.flag==="bust"?"BUST":p.lastTurn.total):"")+(!p.opened?"　未進場":"");}
-    else if(c.type==="cricket")sub.textContent="MPR "+(p.darts?(p.markCount/p.darts*3).toFixed(2):"–");
-    else sub.textContent=p.lastTurn?"上回 "+p.lastTurn.total:"";
-    card.append(nm,big,sub);
-    if(c.type==="cricket"){const g=document.createElement("div");g.className="cr";for(const t of CR_TARGETS){const d=document.createElement("div");const m=p.marks[t];d.textContent=(t===25?"B":t)+" "+["","/","X","Ⓧ"][m];if(m>=3)d.className="c";g.appendChild(d);}card.appendChild(g);}
-    wrap.appendChild(card);
-  });
-  const chips=$("chips");chips.innerHTML="";const show=shownDarts();
-  for(let k=0;k<3;k++){const d=show[k];const b=document.createElement("button");b.className="chip"+(d?(d.mult===2?" d":d.mult===3?" t":""):" empty");
-    b.textContent=d?d.label:"–";b.disabled=!d;b.onclick=()=>openPad(k);chips.appendChild(b);}
-  const tot=show.reduce((s,d)=>s+(d.counted??d.val),0);
-  $("turnTotal").textContent=show.length?(!st.turn.length?"上一位 ":"")+tot:"";
-  let co="";if(c.is01&&!st.finished){const p=st.P[st.cur];const left=3-st.turn.length;if(p.rem<=170&&p.opened){const r=checkout(p.rem,left,c.doubleOut);if(r)co="收鏢："+r.join(" → ");}}
-  $("checkout").textContent=co;
-  $("pullBanner").hidden=!(det.state==="clear"&&!st.finished&&step==="game");
+  const st=game.st,c=game.cfg;$("scoreArea").hidden=!st||step!=="game";if(!st)return;
+  const n=st.P.length,prevIdx=(st.cur-1+n)%n;
+  // 回合剛結束（還沒拔鏢）時，繼續顯示剛丟完的那位選手和他的三鏢
+  const shownIdx=st.finished&&st.winner>=0&&st.lastMsg==="GAME SHOT"?st.cur:game.showingPrev?prevIdx:st.cur;
+  const p=st.P[shownIdx];
+  const big=c.is01?p.rem:p.score;
+  const info=modeName(c)+"・第 "+Math.min(st.round,c.is01?st.round:c.rounds)+(c.is01?"":"/"+c.rounds)+" 回合";
+  const stat=c.is01?"平均 "+(p.darts?(p.scored/p.darts*3).toFixed(1):"–")+(!p.opened?"・未進場":""):c.type==="cricket"?"MPR "+(p.darts?(p.markCount/p.darts*3).toFixed(2):"–"):"";
+  const cc=$("curCard");cc.className="curcard"+(st.finished?" done":"");cc.innerHTML="";
+  const nm=document.createElement("div");nm.className="nm";nm.textContent=p.name+(st.finished&&st.winner===shownIdx?" 🏆":"");
+  const sm=document.createElement("small");sm.textContent=info;const sm2=document.createElement("small");sm2.textContent=stat;nm.append(sm,sm2);
+  const v=document.createElement("div");v.className="v";v.textContent=big;cc.append(nm,v);
+  const crGrid=q=>{const g=document.createElement("div");g.className="cr";for(const t of CR_TARGETS){const d=document.createElement("div");const m=q.marks[t];d.textContent=(t===25?"B":t)+" "+["","/","X","Ⓧ"][m];if(m>=3)d.className="c";g.appendChild(d);}return g;};
+  const ot=$("others");ot.innerHTML="";
+  for(let k=1;k<n;k++){const i=(shownIdx+k)%n,q=st.P[i];const d=document.createElement("div");const a=document.createElement("span");a.textContent=q.name+(st.finished&&st.winner===i?" 🏆":"");const b=document.createElement("b");b.textContent=c.is01?q.rem:q.score;d.append(a,b);ot.appendChild(d);}
+  if(c.type==="cricket"){const g=crGrid(p);g.style.gridColumn="1/-1";ot.appendChild(g);}
+  // 三鏢
+  const chips=$("chips");chips.innerHTML="";const show=shownDarts();const ended=game.showingPrev&&p.lastTurn&&p.lastTurn.flag!=="bust"&&p.lastTurn.flag!=="win";
+  for(let k=0;k<3;k++){const d=show[k];const b=document.createElement("button");const cap=document.createElement("small");
+    if(d){b.className="chip"+(d.fell?" x":d.mult===0?" m":d.mult===2?" d":d.mult===3?" t":"");
+      if(d.fell){const o=document.createElement("s");o.textContent=d.orig;b.append(o,"0");cap.textContent="被打掉";}
+      else{b.append(d.label);cap.textContent=d.bounce?"彈出靶外":d.revealed?"補上的鏢":"第 "+(k+1)+" 鏢";}
+      b.onclick=()=>openPad(k);}
+    else if(ended){b.className="chip m ghost";b.append("脫靶");cap.textContent="沒有上靶";b.disabled=true;}
+    else{b.className="chip empty";b.append("–");cap.textContent="第 "+(k+1)+" 鏢";b.disabled=true;}
+    b.appendChild(cap);chips.appendChild(b);}
+  const tot=document.createElement("div");tot.className="chip sum";const tv=show.length?show.reduce((s,d)=>s+(d.counted??d.val),0):"";
+  tot.append(p.lastTurn&&game.showingPrev&&p.lastTurn.flag==="bust"?"BUST":String(tv));const tc=document.createElement("small");tc.textContent=show.length?"本回合":"";tot.appendChild(tc);chips.appendChild(tot);
+  // 結鏢建議或提示
+  let co="",cn=true;
+  if(st.finished){co=st.winner>=0?"比賽結束："+st.P[st.winner].name+" 獲勝":"比賽結束：平手";}
+  else if(det.state==="clear"||game.showingPrev){co="本回合結束，拔鏢後換 "+st.P[st.cur].name;}
+  else if(c.is01){const left=3-st.turn.length;if(p.rem<=170&&p.opened){const r=checkout(p.rem,left,c.doubleOut);if(r){co="結鏢建議："+r.join(" → ");cn=false;}}}
+  const cl=$("coline");cl.textContent=co;cl.className="coline"+(cn?" cn":"");
 }
 
 /* ========== 畫面繪製與觸控 ========== */
@@ -1008,7 +1238,7 @@ function draw(){
     if(det.dbg.why){g.fillStyle="rgba(0,0,0,.7)";g.fillRect(8*k,8*k,260*k,26*k);g.fillStyle="#ff9bff";g.font=Math.round(14*k)+"px sans-serif";g.textAlign="left";g.textBaseline="middle";g.fillText("上次變化："+det.dbg.why,14*k,21*k);}
   }
   if(step==="game"&&game.st&&cal.Hinv){
-    shownDarts().forEach((d,i)=>{if(d.x>900||d.fixed)return;const[x,y]=boardToDisp(d.x,d.y);g.strokeStyle="#4dff9a";g.lineWidth=2.5*k;g.beginPath();g.arc(x,y,7*k,0,7);g.stroke();g.fillStyle="rgba(0,0,0,.65)";g.fillRect(x+9*k,y-22*k,48*k,18*k);g.fillStyle="#fff";g.font="bold "+Math.round(13*k)+"px sans-serif";g.textAlign="left";g.textBaseline="middle";g.fillText(d.label,x+12*k,y-13*k);});
+    shownDarts().forEach((d,i)=>{if(d.x>900||d.fixed||d.fell)return;const[x,y]=boardToDisp(d.x,d.y);g.strokeStyle="#4dff9a";g.lineWidth=2.5*k;g.beginPath();g.arc(x,y,7*k,0,7);g.stroke();g.fillStyle="rgba(0,0,0,.65)";g.fillRect(x+9*k,y-22*k,48*k,18*k);g.fillStyle="#fff";g.font="bold "+Math.round(13*k)+"px sans-serif";g.textAlign="left";g.textBaseline="middle";g.fillText(d.label,x+12*k,y-13*k);});
   }
 }
 requestAnimationFrame(draw);
@@ -1021,27 +1251,30 @@ view.addEventListener("pointerup",e=>{
 
 /* ========== 步驟與設定 ========== */
 let step="setup";
-function setStep(s){step=s;$("p-setup").hidden=s!=="setup";$("p-cal").hidden=s!=="cal";$("p-game").hidden=s!=="game";
+function setStep(s){step=s;$("p-setup").hidden=s!=="setup";$("p-cal").hidden=s!=="cal";
+  document.body.classList.toggle("game",s==="game");$("gameBar").hidden=s!=="game";$("btnMenu").hidden=s!=="game";$("camPill").hidden=s!=="game";
+  if(s!=="game"){$("realign").hidden=true;$("scoreArea").hidden=true;}
   for(const[t,n]of[["tab-setup","setup"],["tab-cal","cal"],["tab-game","game"]])$(t).setAttribute("aria-current",String(n===s));
   if(s==="game"&&game.st&&det.state==="off")det.state="ready";det.lastStatus="";renderStatus("","");if(game.st)renderScore();}
 $("tab-setup").onclick=()=>setStep("setup");
 $("tab-cal").onclick=()=>{if(!src.type){toast("請先開啟鏡頭來源");return;}setStep("cal");};
-$("tab-game").onclick=()=>{if(!cal.H){toast("請先完成校正");return;}if(!game.cfg)startGame();setStep("game");};
+$("tab-game").onclick=()=>{if(!cal.H){toast("請先完成校正");return;}if(!recal.q0)recal.baseline();if(!game.cfg)startGame();setStep("game");};
 $("btnStart").onclick=startSource;
 function syncOpts(){const t=$("gameType").value,is01=/^\d+$/.test(t);$("opts01").hidden=!is01;$("roundsField").hidden=is01;
   if(!is01&&document.activeElement!==$("rounds"))$("rounds").value=t==="countup"?8:20;
   const n=+$("nPlayers").value,box=$("names"),old=[...box.querySelectorAll("input")].map(i=>i.value);box.innerHTML="";
   for(let i=0;i<n;i++){const l=document.createElement("label");l.className="field";const s=document.createElement("span");s.textContent="玩家 "+(i+1);const inp=document.createElement("input");inp.type="text";inp.id="name"+i;inp.value=old[i]??(store.get("names",[])[i]||"玩家"+(i+1));inp.oninput=saveSettings;l.append(s,inp);box.appendChild(l);}
   $("camPick").hidden=$("srcType").value!=="camera";$("demoAngleField").hidden=$("srcType").value!=="demo";}
-function saveSettings(){const prev=store.get("settings",{})||{};store.set("settings",{camId:camPicked||src.type==="camera"?$("camSelect").value:prev.camId,zoom:src.type==="camera"?(src.zoom||1):(prev.zoom||1),srcType:$("srcType").value,camPos:$("camPos").value,gameType:$("gameType").value,nPlayers:$("nPlayers").value,doubleOut:$("doubleOut").checked,doubleIn:$("doubleIn").checked,speak:$("speak").checked});
+function saveSettings(){const prev=store.get("settings",{})||{};store.set("settings",{camId:camPicked||src.type==="camera"?$("camSelect").value:prev.camId,zoom:src.type==="camera"?(src.zoom||1):(prev.zoom||1),srcType:$("srcType").value,camPos:$("camPos").value,gameType:$("gameType").value,nPlayers:$("nPlayers").value,doubleOut:$("doubleOut").checked,doubleIn:$("doubleIn").checked,speak:$("speak").checked,autoBounce:$("autoBounce").checked});
   store.set("names",[...$("names").querySelectorAll("input")].map(i=>i.value));}
-(function loadSettings(){const s=store.get("settings",null);if(s){for(const k of["srcType","camPos","gameType","nPlayers"])if(s[k])$(k).value=s[k];for(const k of["doubleOut","doubleIn","speak"])if(k in s)$(k).checked=s[k];}
+(function loadSettings(){const s=store.get("settings",null);if(s){for(const k of["srcType","camPos","gameType","nPlayers"])if(s[k])$(k).value=s[k];for(const k of["doubleOut","doubleIn","speak","autoBounce"])if(k in s)$(k).checked=s[k];}
   if(!window.isSecureContext&&location.protocol!=="file:"){$("srcType").value="demo";}})();
 for(const id of["srcType","camPos","gameType","nPlayers","doubleOut","doubleIn","speak","demoAngle"])$(id).addEventListener("change",()=>{syncOpts();saveSettings();if(["gameType","nPlayers","doubleOut","doubleIn"].includes(id)&&game.cfg&&!game.events.length)startGame();});
 $("rounds").addEventListener("change",()=>{if(game.cfg&&!game.events.length)startGame();});
+$("autoBounce").addEventListener("change",saveSettings);
 $("autoDetect").addEventListener("change",()=>{det.lastStatus="";renderStatus("","");if($("autoDetect").checked)det.arm(true);});
 syncOpts();
-if(restoreGame())toast("已接續上次沒打完的比賽。要重來請按「重新開局」。",4000);
+if(restoreGame())toast("已接續上次沒打完的比賽。要重來請按右上角 ⚙ →「重新開局」。",4000);
 if("serviceWorker" in navigator&&window.isSecureContext&&location.protocol!=="file:"&&location.hostname!=="localhost"){navigator.serviceWorker.register("sw.js").catch(()=>{});}
 window.__dart={scoreAt,replay,checkout,demo,det,game,cal,auto,runAuto,fitH,applyH,invH};
 </script>
