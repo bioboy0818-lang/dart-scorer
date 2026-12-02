@@ -92,6 +92,11 @@ details summary{cursor:pointer;color:var(--muted);font-size:14px;min-height:32px
 .nums button,.mults button{font-family:var(--font-num);font-size:24px;font-weight:700;min-height:52px;padding:4px}
 .extra{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .extra button{min-height:52px}
+.zoombox{display:flex;flex-direction:column;gap:4px}
+.zoomrow{display:flex;align-items:center;gap:8px}.zoomrow b{font-family:var(--font-num);font-size:22px}
+.zoomrow input[type=range]{flex:1;accent-color:var(--warn);min-height:36px}
+.zoomrow button{min-width:44px;font-size:20px;padding:4px}
+.zoomrow.ticks{justify-content:space-between;font-size:12px;color:var(--muted);padding:0 52px}
 /* 比賽畫面（直放、走近看）：上方目前選手、三鏢，中間鏡頭，下方三個大按鈕 */
 .gear{min-height:40px;width:44px;padding:0;font-size:20px;margin-left:auto}
 .campill{font-size:12px;border-radius:99px;padding:3px 10px;border:1px solid var(--green);color:#9fe0bb;white-space:nowrap}
@@ -244,7 +249,11 @@ input.sw:checked{background:var(--green)} input.sw:checked::after{left:21px;back
       <p class="note">把整個鏢靶放在畫面中央，紅綠色的雙倍圈要完整入鏡。網頁會自動找出靶的位置、大小和角度，斜拍也可以。</p>
       <div class="calmsg" id="calMsg">正在尋找鏢靶…</div>
       <ul class="setupck" id="setupCheck" hidden></ul>
-      <div class="btns" id="zoomBox" hidden><span class="hint">鏡頭倍率</span><span class="btns" id="zoomBtns" style="margin:0"></span></div>
+      <div class="zoombox" id="zoomBox" hidden>
+        <div class="zoomrow"><span class="hint">鏡頭倍率</span><b id="zoomVal">1.0x</b><span class="hint" id="zoomHow"></span></div>
+        <div class="zoomrow"><button id="zoomMinus" aria-label="縮小倍率">－</button><input type="range" id="zoomRange" min="0.5" max="2" step="0.1" value="1"><button id="zoomPlus" aria-label="放大倍率">＋</button></div>
+        <div class="zoomrow ticks"><span>0.5x</span><span>1x</span><span>1.5x</span><span>2x</span></div>
+      </div>
       <div class="btns">
         <button id="btnAuto">重新自動校正</button>
         <button class="primary" id="btnCalDone" disabled>完成，開始比賽</button>
@@ -526,9 +535,9 @@ const demo={canvas:document.createElement("canvas"),base:null,darts:[],truth:"",
 
 /* ========== 來源 ========== */
 const video=$("video");
-const src={type:null,el:null,stream:null,
-  ready(){if(this.type==="demo")return true;return this.el&&this.el.readyState>=2&&this.el.videoWidth>0;},
-  size(){if(this.type==="demo")return[demo.W,demo.H];return[this.el.videoWidth,this.el.videoHeight];}
+const src={type:null,el:null,stream:null,crop:1,zoom:1,
+  ready(){if(this.type==="demo")return true;return video.readyState>=2&&video.videoWidth>0;},
+  size(){if(this.type==="demo")return[demo.W,demo.H];const c=this.crop||1;return[Math.round(video.videoWidth/c),Math.round(video.videoHeight/c)];}
 };
 async function startSource(){
   const t=$("srcType").value; stopSource();
@@ -543,7 +552,7 @@ async function startSource(){
     try{s=await navigator.mediaDevices.getUserMedia(c);}catch(e){if(!id||e.name==="NotAllowedError")throw e;c=mk("");s=await navigator.mediaDevices.getUserMedia(c);} // 記住的鏡頭不在了就用預設
     src.stream=s;src.constraints=c;video.srcObject=s;await video.play().catch(()=>{});
     src.type="camera";src.el=video;await listCams(c.video.deviceId?c.video.deviceId.exact:"");
-    src.zoom=1;const z=saved.zoom||1;if(z!==1)await applyZoom(z,true);
+    await applyZoomNow(src.zoomWant||saved.zoom||1);src.zoomWant=null;
     setupZoomUI();saveSettings();afterSource();
   }catch(e){toast("沒辦法開鏡頭："+(e.name==="NotAllowedError"?"鏡頭權限被拒絕，請到瀏覽器設定允許。":e.message),5000);}
 }
@@ -554,18 +563,42 @@ const ULTRA=/ultra\s*wide|超廣角|超广角|0\.5/i,FRONTCAM=/front|前置|前�
 function zoomCaps(){const tr=src.stream&&src.stream.getVideoTracks()[0];if(!tr||!tr.getCapabilities)return null;try{const c=tr.getCapabilities();return c.zoom&&c.zoom.max>c.zoom.min?c.zoom:null;}catch(e){return null;}}
 function ultraCam(){return(src.cams||[]).find(d=>ULTRA.test(d.label)&&!FRONTCAM.test(d.label));}
 function curCamId(){const tr=src.stream&&src.stream.getVideoTracks()[0];try{return tr&&tr.getSettings?tr.getSettings().deviceId:"";}catch(e){return"";}}
-async function applyZoom(z,silent){const zc=zoomCaps();if(!zc)return false;z=Math.max(zc.min,Math.min(zc.max,z));
-  try{await src.stream.getVideoTracks()[0].applyConstraints({advanced:[{zoom:z}]});}catch(e){return false;}
-  src.zoom=z;saveSettings();if(!silent){setupZoomUI();setTimeout(()=>afterSource(),500);}return true;}
-// 列出可用的倍率：瀏覽器支援變焦就用變焦；不支援時，若手機有獨立的超廣角鏡頭，就提供切換
-function zoomOptions(){const zc=zoomCaps(),out=[];
-  if(zc){for(const z of[zc.min<1?zc.min:null,1,2])if(z!=null&&z>=zc.min-1e-6&&z<=zc.max+1e-6&&!out.some(o=>Math.abs(o.z-z)<.05))out.push({z,label:(Math.round(z*10)/10)+"x",on:Math.abs((src.zoom||1)-z)<.05,go:()=>applyZoom(z)});return out;}
-  const u=ultraCam();if(!u)return out;const onU=curCamId()===u.deviceId;
-  out.push({z:.5,label:"0.5x 超廣角",on:onU,go:()=>{$("camSelect").value=u.deviceId;camPicked=true;saveSettings();startSource();}});
-  out.push({z:1,label:"1x 一般",on:!onU,go:()=>{$("camSelect").value="";camPicked=true;saveSettings();startSource();}});return out;}
-function setupZoomUI(){const box=$("zoomBtns"),opts=src.type==="camera"?zoomOptions():[];$("zoomBox").hidden=opts.length<2;box.innerHTML="";
-  for(const o of opts){const b=document.createElement("button");b.textContent=o.label;if(o.on)b.className="on";b.onclick=()=>{if(!o.on)o.go();};box.appendChild(b);}}
-$("fileInput").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;video.srcObject=null;video.src=URL.createObjectURL(f);video.loop=true;await video.play().catch(()=>{});src.type="file";src.el=video;afterSource();});
+// 手動倍率 0.5x～2x：
+// 1. 瀏覽器能控制相機變焦（多半是 Android）：直接用相機的變焦。
+// 2. 要比 1x 更廣、相機變焦做不到：切換到手機的超廣角鏡頭（當作 0.5x）。
+// 3. 相機做不到的部分（例如超過相機最大倍率，或 iPhone 沒有變焦控制）：由程式把畫面中央放大（數位放大）。
+// 比 1x 更廣只能靠相機本身，程式沒辦法拍到鏡頭外的東西。
+const ZMIN=.5,ZMAX=2,zr=z=>Math.round(Math.max(ZMIN,Math.min(ZMAX,z))*10)/10;
+const isUltra=()=>{const u=ultraCam();return!!u&&curCamId()===u.deviceId;};
+async function applyZoomNow(z){
+  z=zr(z);const base=isUltra()?.5:1,zc=src.type==="camera"?zoomCaps():null;let hz=1;
+  if(zc){hz=Math.max(zc.min,Math.min(zc.max,z/base));try{await src.stream.getVideoTracks()[0].applyConstraints({advanced:[{zoom:hz}]});}catch(e){hz=1;}}
+  const got=base*hz;src.crop=Math.max(1,z/got);src.zoom=zr(got*src.crop);
+  src.how=zc&&hz!==1?(src.crop>1.01?"相機變焦＋數位放大":"相機變焦"):(base<1?"超廣角鏡頭":"")+(src.crop>1.01?(base<1?"＋":"")+"數位放大":"");
+  setCropEl();return src.zoom;}
+async function setZoom(z){
+  if(src.type!=="camera"&&src.type!=="file")return;z=zr(z);
+  if(src.type==="camera"){const u=ultraCam(),onU=isUltra(),zc=zoomCaps();
+    // 需要換鏡頭：要更廣而相機變焦不夠時換超廣角；回到 1x 以上就換回一般鏡頭
+    const wantU=z<1&&!onU&&u&&!(zc&&zc.min<=z+1e-6),backMain=z>=1&&onU;
+    if(wantU||backMain){src.zoomWant=z;$("camSelect").value=wantU?u.deviceId:"";camPicked=true;saveSettings();await startSource();return;}
+    if(z<1&&!onU&&!(zc&&zc.min<=z+1e-6))toast("這支手機在瀏覽器裡沒辦法拍得比 1x 更廣，請把手機往後移",3500);}
+  await applyZoomNow(z);saveSettings();setupZoomUI();setTimeout(()=>afterSource(),400);}
+// 數位放大：把影片中央裁切到另一張畫布，偵測和畫面都改用這張畫布
+const cropCanvas=document.createElement("canvas");
+function setCropEl(){if(src.type==="camera"||src.type==="file")src.el=src.crop>1.01?cropCanvas:video;}
+(function pumpCrop(){requestAnimationFrame(pumpCrop);if(src.el!==cropCanvas||!src.ready())return;
+  const vw=video.videoWidth,vh=video.videoHeight,[w,h]=src.size();if(cropCanvas.width!==w||cropCanvas.height!==h){cropCanvas.width=w;cropCanvas.height=h;}
+  cropCanvas.getContext("2d").drawImage(video,(vw-w)/2,(vh-h)/2,w,h,0,0,w,h);})();
+// 倍率滑桿：拖動時只更新數字，放開後才真的換倍率並重新校正
+function zoomOptions(){const out=[];if(src.type!=="camera"&&src.type!=="file")return out;
+  if(src.zoom>ZMIN+.05)out.push({z:src.zoom>1?1:ZMIN,label:"倍率滑桿往左",dir:-1});if(src.zoom<ZMAX-.05)out.push({z:Math.min(ZMAX,src.zoom+.5),label:"倍率滑桿往右",dir:1});return out;}
+function setupZoomUI(){const on=src.type==="camera"||src.type==="file";$("zoomBox").hidden=!on;if(!on)return;
+  $("zoomRange").value=src.zoom;$("zoomVal").textContent=src.zoom.toFixed(1)+"x";$("zoomHow").textContent=src.how?"（"+src.how+"）":"";}
+$("zoomRange").addEventListener("input",e=>{$("zoomVal").textContent=(+e.target.value).toFixed(1)+"x";});
+$("zoomRange").addEventListener("change",e=>setZoom(+e.target.value));
+$("zoomMinus").onclick=()=>setZoom(src.zoom-.1);$("zoomPlus").onclick=()=>setZoom(src.zoom+.1);
+$("fileInput").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;video.srcObject=null;video.src=URL.createObjectURL(f);video.loop=true;await video.play().catch(()=>{});src.type="file";src.el=video;src.crop=1;src.zoom=1;src.how="";setupZoomUI();afterSource();});
 // 手機鎖螢幕或切到別的 App 回來後，鏡頭可能被關掉：手機沒動就沿用原本的校正，重新接上鏡頭
 document.addEventListener("visibilitychange",async()=>{
   if(document.visibilityState!=="visible")return;
@@ -574,9 +607,9 @@ document.addEventListener("visibilitychange",async()=>{
   const tr=src.stream&&src.stream.getVideoTracks()[0];
   if(tr&&tr.readyState==="live"){video.play().catch(()=>{});return;}
   try{const s=await navigator.mediaDevices.getUserMedia(src.constraints);src.stream=s;video.srcObject=s;await video.play().catch(()=>{});
-    await applyZoom(src.zoom,true);det.prev=null;det.ref=null;toast("鏡頭已重新接上");}catch(e){toast("鏡頭沒辦法重新開啟，請到「設定」再按一次「開啟來源」",4000);}
+    await applyZoomNow(src.zoom);det.prev=null;det.ref=null;toast("鏡頭已重新接上");}catch(e){toast("鏡頭沒辦法重新開啟，請到「設定」再按一次「開啟來源」",4000);}
 });
-function stopSource(){if(src.stream){src.stream.getTracks().forEach(t=>t.stop());src.stream=null;}src.type=null;src.el=null;}
+function stopSource(){if(src.stream){src.stream.getTracks().forEach(t=>t.stop());src.stream=null;}src.type=null;src.el=null;src.crop=1;}
 function afterSource(){
   $("demoBtns").hidden=src.type!=="demo";
   det.reset();cal.H=null;cal.Hinv=null;cal.pts=[];cal.ok=false;recal.q0=0;recal.state="ok";
@@ -713,8 +746,8 @@ function runAuto(silent){
   let res;try{res=auto.run();}catch(e){console.error(e);res={ok:false,msg:"自動校正失敗："+e.message};}
   if(res.ok){cal.setH(res.H);cal.ok=true;const m=$("calMsg");
     let cut=false;for(let a=0;a<360;a+=10){const[u,v]=applyH(res.H,...bpt(a,180));if(u<.01||u>.99||v<.01||v>.99)cut=true;}
-    const wide=zoomOptions().find(o=>o.z<1&&!o.on);
-    if(cut){m.className="calmsg err";m.textContent="找到鏢靶了，但靶的邊緣超出畫面，靠邊的鏢會判不準。"+(wide?"請按下方的「"+wide.label+"」，或把手機往後移":"請把手機往後移")+"，讓整個靶（含外圈數字）都在畫面內，再按「重新自動校正」。";}
+    const wide=zoomOptions().find(o=>o.dir<0);
+    if(cut){m.className="calmsg err";m.textContent="找到鏢靶了，但靶的邊緣超出畫面，靠邊的鏢會判不準。"+(wide?"請把下方的"+wide.label+"調，或把手機往後移":"請把手機往後移")+"，讓整個靶（含外圈數字）都在畫面內，再按「重新自動校正」。";}
     else{m.className="calmsg ok";m.textContent="已找到鏢靶（吻合度 "+Math.round(res.q*100)+"%）。確認黃色格線對齊後按「完成」。";}
     renderSetupCheck(res.H,cut);}
   else{const m=$("calMsg");m.className="calmsg err";m.textContent=res.msg;if(!silent)toast(res.msg,3500);$("setupCheck").hidden=true;}
@@ -738,8 +771,8 @@ function setupAdvice(Hn,cut){
   // 靶在畫面裡的大小
   let x0=1,x1=0,y0=1,y1=0;for(let a=0;a<360;a+=10){const[u,v]=applyH(Hn,...bpt(a,R.dOut));x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,v);y1=Math.max(y1,v);}
   const fill=Math.max(x1-x0,y1-y0);
-  if(cut){const w=zoomOptions().find(o=>o.z<1&&!o.on);out.push({k:"warn",t:"大小",m:"靶超出畫面了。"+(w?"按下方「"+w.label+"」或把手機往後移。":"把手機往後移一點。")});}
-  else if(fill<.4){const w=zoomOptions().find(o=>o.z>1&&!o.on);out.push({k:"warn",t:"大小",m:"靶在畫面裡太小，細的分區會判不準。"+(w?"按下方「"+w.label+"」或把手機靠近一點。":"把手機靠近一點。")});}
+  if(cut){const w=zoomOptions().find(o=>o.dir<0);out.push({k:"warn",t:"大小",m:"靶超出畫面了。"+(w?"把下方的"+w.label+"調，或把手機往後移。":"把手機往後移一點。")});}
+  else if(fill<.4){const w=zoomOptions().find(o=>o.dir>0);out.push({k:"warn",t:"大小",m:"靶在畫面裡太小，細的分區會判不準。"+(w?"把下方的"+w.label+"調，或把手機靠近一點。":"把手機靠近一點。")});}
   else out.push({k:"ok",t:"大小",m:"整個靶都在畫面內，大小剛好。"});
   return out;
 }
