@@ -221,6 +221,9 @@ input.sw:checked{background:var(--green)} input.sw:checked::after{left:21px;back
         <label class="field" id="camPick"><span id="camPickLab">鏡頭</span>
           <select id="camSelect"><option value="">後鏡頭（預設）</option></select>
         </label>
+        <label class="field" id="camRotField"><span>畫面旋轉</span>
+          <select id="camRot"><option value="0" selected>不旋轉</option><option value="90">順時針 90°</option><option value="180">180°（上下顛倒）</option><option value="270">逆時針 90°</option></select>
+        </label>
         <label class="field pcOnly" id="pos1Field"><span>鏡頭 1 架設位置</span>
           <select id="pos1"><option value="left">左側</option><option value="right">右側</option><option value="top">上方</option></select>
         </label>
@@ -283,7 +286,7 @@ input.sw:checked{background:var(--green)} input.sw:checked::after{left:21px;back
       <div class="row" id="names"></div>
       <label class="chk"><input type="checkbox" id="speak" checked> 語音報分</label>
       <p class="note">架設小提醒：鏡頭（或手機夾）最好鎖在靶架或靶的外框上，不要用另外一支腳架。鏡頭跟靶一起晃，畫面上的位置就不會偏；就算被震得偏了一點，程式也會自動對齊。</p>
-      <p class="hint" id="appVer" style="text-align:right;margin-top:14px;opacity:.6">實拍偵測計分 V2.00</p>
+      <p class="hint" id="appVer" style="text-align:right;margin-top:14px;opacity:.6">實拍偵測計分 V2.01</p>
     </div>
 
     <!-- 校正 -->
@@ -598,9 +601,9 @@ for(const k of["darts","flyer","truth"])Object.defineProperty(demo2,k,{get(){ret
 
 /* ========== 來源 ========== */
 const video=$("video");
-const src={type:null,el:null,stream:null,crop:1,zoom:1,vid:video,
+const src={type:null,el:null,stream:null,crop:1,zoom:1,rot:0,vid:video,
   ready(){if(this.type==="demo")return true;const v=this.vid;return!!v&&v.readyState>=2&&v.videoWidth>0;},
-  size(){if(this.type==="demo")return[demo.W,demo.H];const c=this.crop||1,v=this.vid;return[Math.round(v.videoWidth/c),Math.round(v.videoHeight/c)];}
+  size(){if(this.type==="demo")return[demo.W,demo.H];const c=this.crop||1,v=this.vid,w=Math.round(v.videoWidth/c),h=Math.round(v.videoHeight/c);return(this.rot===90||this.rot===270)?[h,w]:[w,h];}
 };
 async function startSource(){
   const t=$("srcType").value; stopSource();
@@ -654,10 +657,13 @@ async function setZoom(z){
   await applyZoomNow(z);saveSettings();setupZoomUI();setTimeout(()=>afterSource(),400);}
 // 數位放大：把影片中央裁切到另一張畫布，偵測和畫面都改用這張畫布
 const cropCanvas=document.createElement("canvas");
-function setCropEl(){if(src.type==="camera"||src.type==="file")src.el=src.crop>1.01?cropCanvas:video;}
+function setCropEl(){if(src.type==="camera"||src.type==="file")src.el=(src.crop>1.01||src.rot)?cropCanvas:video;}
 (function pumpCrop(){requestAnimationFrame(pumpCrop);if(src.el!==cropCanvas||!src.ready())return;
   const vw=video.videoWidth,vh=video.videoHeight,[w,h]=src.size();if(cropCanvas.width!==w||cropCanvas.height!==h){cropCanvas.width=w;cropCanvas.height=h;}
-  cropCanvas.getContext("2d").drawImage(video,(vw-w)/2,(vh-h)/2,w,h,0,0,w,h);})();
+  // 先裁切（數位放大），再依設定旋轉畫面
+  const c=src.crop||1,cw=Math.round(vw/c),ch=Math.round(vh/c),g=cropCanvas.getContext("2d");
+  g.setTransform(1,0,0,1,0,0);if(src.rot){g.translate(w/2,h/2);g.rotate(src.rot*Math.PI/180);g.drawImage(video,(vw-cw)/2,(vh-ch)/2,cw,ch,-cw/2,-ch/2,cw,ch);g.setTransform(1,0,0,1,0,0);}
+  else g.drawImage(video,(vw-cw)/2,(vh-ch)/2,cw,ch,0,0,w,h);})();
 // 倍率滑桿：拖動時只更新數字，放開後才真的換倍率並重新校正
 function zoomOptions(){const out=[];if(src.type!=="camera"&&src.type!=="file")return out;
   if(src.zoom>ZMIN+.05)out.push({z:src.zoom>1?1:ZMIN,label:"倍率滑桿往左",dir:-1});if(src.zoom<ZMAX-.05)out.push({z:Math.min(ZMAX,src.zoom+.5),label:"倍率滑桿往右",dir:1});return out;}
@@ -679,6 +685,7 @@ document.addEventListener("visibilitychange",async()=>{
 });
 function stopSource(){if(src.stream){src.stream.getTracks().forEach(t=>t.stop());src.stream=null;}src.type=null;src.el=null;src.crop=1;}
 function afterSource(){
+  src.rot=+$("camRot").value||0;setCropEl();
   $("demoBtns").hidden=src.type!=="demo";
   det.reset();cal.H=null;cal.Hinv=null;cal.pts=[];cal.ok=false;recal.q0=0;recal.state="ok";
   try{navigator.wakeLock&&navigator.wakeLock.request("screen").catch(()=>{});}catch(e){}
@@ -1301,11 +1308,11 @@ const pcMode=()=>$("devMode").value==="pc";
 const pcTwo=()=>pcMode()&&$("nCams").value==="2";
 const POSNAME={left:"左側",right:"右側",top:"上方"};
 const video2=document.createElement("video");video2.playsInline=true;video2.muted=true;video2.autoplay=true;
-const cam2={on:false,src:{type:null,el:null,vid:video2,crop:1,stream:null,zoom:1,how:""},cal:{H:null,Hinv:null,cam:null,ok:false,pts:[],manual:false,pos:"auto"},
+const cam2={on:false,src:{type:null,el:null,vid:video2,crop:1,stream:null,zoom:1,how:"",rot:0},cal:{H:null,Hinv:null,cam:null,ok:false,pts:[],manual:false,pos:"auto"},
   det:null,q0:0,lastCheck:0,wait:[],lastAdd:[],
   mkDet(){this.det=Object.assign(Object.create(det),{canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,maskIdx:null,ref:null,emptyRef:null,prev:null,state:"ready",stable:0,T:16,noise:2,blob:null,dbg:null,comps:null,turnBlobs:[],warped:false});},
   // 把共用的 src、cal 暫時換成鏡頭 2 的
-  use(fn){const S=["type","el","vid","crop","stream","zoom","how"],C=["H","Hinv","cam","ok","pts","manual","pos"],s0={},c0={};
+  use(fn){const S=["type","el","vid","crop","stream","zoom","how","rot"],C=["H","Hinv","cam","ok","pts","manual","pos"],s0={},c0={};
     S.forEach(k=>{s0[k]=src[k];src[k]=this.src[k];});C.forEach(k=>{c0[k]=cal[k];cal[k]=this.cal[k];});
     try{return fn();}finally{S.forEach(k=>{this.src[k]=src[k];src[k]=s0[k];});C.forEach(k=>{this.cal[k]=cal[k];cal[k]=c0[k];});}},
   async start(){
@@ -1642,22 +1649,23 @@ function syncOpts(){const t=$("gameType").value,is01=/^\d+$/.test(t);$("opts01")
   if(!is01&&document.activeElement!==$("rounds"))$("rounds").value=t==="countup"?8:20;
   const n=+$("nPlayers").value,box=$("names"),old=[...box.querySelectorAll("input")].map(i=>i.value);box.innerHTML="";
   for(let i=0;i<n;i++){const l=document.createElement("label");l.className="field";const s=document.createElement("span");s.textContent="玩家 "+(i+1);const inp=document.createElement("input");inp.type="text";inp.id="name"+i;inp.value=old[i]??(store.get("names",[])[i]||"玩家"+(i+1));inp.oninput=saveSettings;l.append(s,inp);box.appendChild(l);}
-  $("camPick").hidden=$("srcType").value!=="camera";$("demoAngleField").hidden=$("srcType").value!=="demo";$("demoColorsField").hidden=$("srcType").value!=="demo";
+  $("camPick").hidden=$("srcType").value!=="camera";$("camRotField").hidden=$("srcType").value==="demo";$("demoAngleField").hidden=$("srcType").value!=="demo";$("demoColorsField").hidden=$("srcType").value!=="demo";
   const pc=pcMode(),two=pcTwo(),cam=$("srcType").value==="camera";$("nCamsField").hidden=!pc;$("camPosField").hidden=pc;
   document.querySelectorAll(".pcOnly").forEach(e=>e.hidden=!pc);document.querySelectorAll(".cam2Only").forEach(e=>e.hidden=!two);
   $("camPick2").hidden=!two||!cam;$("camPickLab").textContent=pc?"鏡頭 1":"鏡頭";
   // 兩個鏡頭不能選同一個位置
   if(two&&$("pos1").value===$("pos2").value){$("pos2").value=["left","right","top"].find(v=>v!==$("pos1").value);}
   cal.pos=pc?"auto":undefined;cam2.cal.pos="auto";layoutCams();}
-function saveSettings(){const prev=store.get("settings",{})||{};store.set("settings",{camId:camPicked||src.type==="camera"?$("camSelect").value:prev.camId,zoom:src.type==="camera"?(src.zoom||1):(prev.zoom||1),srcType:$("srcType").value,camPos:$("camPos").value,gameType:$("gameType").value,nPlayers:$("nPlayers").value,doubleOut:$("doubleOut").checked,doubleIn:$("doubleIn").checked,speak:$("speak").checked,autoBounce:$("autoBounce").checked,devMode:$("devMode").value,nCams:$("nCams").value,pos1:$("pos1").value,pos2:$("pos2").value,boardType:$("boardType").value,camId2:cam2.on&&cam2.src.type==="camera"?$("camSelect2").value:(prev.camId2||"")});
+function saveSettings(){const prev=store.get("settings",{})||{};store.set("settings",{camId:camPicked||src.type==="camera"?$("camSelect").value:prev.camId,zoom:src.type==="camera"?(src.zoom||1):(prev.zoom||1),srcType:$("srcType").value,camPos:$("camPos").value,gameType:$("gameType").value,nPlayers:$("nPlayers").value,doubleOut:$("doubleOut").checked,doubleIn:$("doubleIn").checked,speak:$("speak").checked,autoBounce:$("autoBounce").checked,devMode:$("devMode").value,nCams:$("nCams").value,pos1:$("pos1").value,pos2:$("pos2").value,boardType:$("boardType").value,camRot:$("camRot").value,camId2:cam2.on&&cam2.src.type==="camera"?$("camSelect2").value:(prev.camId2||"")});
   store.set("names",[...$("names").querySelectorAll("input")].map(i=>i.value));}
-(function loadSettings(){const s=store.get("settings",null);if(s){for(const k of["srcType","camPos","gameType","nPlayers","devMode","nCams","pos1","pos2","boardType"])if(s[k])$(k).value=s[k];for(const k of["doubleOut","doubleIn","speak","autoBounce"])if(k in s)$(k).checked=s[k];}
+(function loadSettings(){const s=store.get("settings",null);if(s){for(const k of["srcType","camPos","gameType","nPlayers","devMode","nCams","pos1","pos2","boardType","camRot"])if(s[k])$(k).value=s[k];for(const k of["doubleOut","doubleIn","speak","autoBounce"])if(k in s)$(k).checked=s[k];}
   if(!s||!s.devMode)$("devMode").value=matchMedia("(pointer:fine)").matches&&!/Android|iPhone|iPad/i.test(navigator.userAgent)?"pc":"phone";
   if(!window.isSecureContext&&location.protocol!=="file:"){$("srcType").value="demo";}})();
 for(const id of["devMode","nCams","pos1","pos2","camSelect2"])$(id).addEventListener("change",()=>{if(id==="pos2"&&$("pos1").value===$("pos2").value)$("pos1").value=["left","right","top"].find(v=>v!==$("pos2").value);syncOpts();saveSettings();});
 for(const id of["srcType","camPos","gameType","nPlayers","doubleOut","doubleIn","speak","demoAngle"])$(id).addEventListener("change",()=>{syncOpts();saveSettings();if(["gameType","nPlayers","doubleOut","doubleIn"].includes(id)&&game.cfg&&!game.events.length)startGame();});
 $("rounds").addEventListener("change",()=>{if(game.cfg&&!game.events.length)startGame();});
 $("autoBounce").addEventListener("change",saveSettings);
+$("camRot").addEventListener("change",()=>{saveSettings();if(src.type==="camera"||src.type==="file"){afterSource();det.buildMask();}});
 for(const id of["boardType","demoColors"])$(id).addEventListener("change",()=>{saveSettings();setBoard();demo.base=null;if(typeof demo2!=="undefined"&&demo2)demo2.base=null;if(src.type&&step==="cal")setTimeout(()=>{try{afterSource();}catch(e){}},150);});
 $("autoDetect").addEventListener("change",()=>{det.lastStatus="";renderStatus("","");if($("autoDetect").checked)det.arm(true);});
 syncOpts();
