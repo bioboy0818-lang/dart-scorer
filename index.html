@@ -1055,17 +1055,24 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
   pxE(a,i,off){const E=this.emptyRef;let m=this.px(a,E,i,off);if(!this.warped||m<=this.T*1.3)return m;const W=PW,n=E.length/3;
     for(const j of[i-1,i+1,i-W,i+W,i-W-1,i-W+1,i+W-1,i+W+1]){if(j<0||j>=n)continue;const v=this.px(a,E,j,off);if(v<m)m=v;}return m;},
   count(a,b,off){let c=0;const I=this.maskIdx,T=this.T;for(let k=0;k<I.length;k++){if(this.px(a,b,I[k],off)>T)c++;}return c;},
+  // 前後兩張畫面差多少（動作量），順便估計鏡頭雜訊、決定「有變化」的門檻
+  // 用中位數估雜訊（手或鏢只佔一小塊，不會影響）；整體亮度的閃動先扣掉；
+  // 畫面一直有零星的小變化（燈光閃爍、暗處雜點）但量很小時，超過 1.5 秒也當作靜止，不會一直卡在「偵測到動作」
+  motionStep(cur){
+    const I=this.maskIdx,P=this.prev,off=this.offset(cur,P);const motion=this.count(cur,P,off);
+    const a=[];for(let k=0;k<I.length;k+=13){const i=I[k]*3+1;a.push(Math.abs(cur[i]-P[i]-off));}
+    a.sort((x,y)=>x-y);const nz=a.length?a[a.length>>1]*1.5+.5:2;
+    this.noise=nz<this.noise*3?this.noise*.9+nz*.1:this.noise*.97+nz*.03;
+    this.T=Math.max(11,Math.min(38,9+4*this.noise));this.prev=cur;
+    const nM=I.length,now=performance.now();let still=motion<Math.max(5,nM*0.0008);
+    if(still)this.busySince=0;else{if(!this.busySince)this.busySince=now;if(now-this.busySince>1500&&motion<nM*0.015)still=true;}
+    return{motion,still,nM,minA:Math.max(10,nM*0.0012),maxA:nM*0.22};},
   arm(keepEmpty){ if(!this.mask) return; const cur=this.grab(); this.ref=cur; if(!keepEmpty||!this.emptyRef){this.emptyRef=cur.slice();this.turnBlobs=[];this.warped=false;if(this===det)cam2.arm();} this.state="ready"; this.stable=0; fast.consume(); },
   tick(){
     if(!this.mask||!src.ready()) return;
     const cur=this.grab();
     if(!this.prev){this.prev=cur;if(this.state==="ready"&&!this.ref)this.arm();return;}
-    const motion=this.count(cur,this.prev,0);
-    { let s=0,c=0;const I=this.maskIdx;for(let k=0;k<I.length;k+=7){s+=Math.abs(cur[I[k]*3+1]-this.prev[I[k]*3+1]);c++;}
-      const nz=c?s/c:2; if(nz<this.noise*3) this.noise=this.noise*.9+nz*.1;
-      this.T=Math.max(11,Math.min(38,9+4*this.noise)); }
-    this.prev=cur;
-    const nM=this.maskIdx.length,minA=Math.max(10,nM*0.0012),maxA=nM*0.22,still=motion<Math.max(5,nM*0.0008);
+    const{motion,still,nM,minA,maxA}=this.motionStep(cur);
     const now=performance.now();
     // 記下每一段「動作」的最大範圍：有手伸進來（拔鏢）範圍會很大；鏢自己掉下來範圍很小
     if(!still){this.peak=Math.max(this.peak,motion);this.moved=true;if(motion>nM*.25)recal.suspect=true;}
@@ -1240,9 +1247,7 @@ const cam2={on:false,src:{type:null,el:null,vid:video2,crop:1,stream:null,zoom:1
     const now=performance.now();
     const found=this.use(()=>{const d=this.det;if(!d.mask||!src.ready())return null;const cur=d.grab();
       if(!d.prev){d.prev=cur;d.ref=cur;if(!d.emptyRef)d.emptyRef=cur.slice();return null;}
-      const motion=d.count(cur,d.prev,0);
-      {let s=0,c=0;const I=d.maskIdx;for(let k=0;k<I.length;k+=7){s+=Math.abs(cur[I[k]*3+1]-d.prev[I[k]*3+1]);c++;}const nz=c?s/c:2;if(nz<d.noise*3)d.noise=d.noise*.9+nz*.1;d.T=Math.max(11,Math.min(38,9+4*d.noise));}
-      d.prev=cur;const nM=d.maskIdx.length,minA=Math.max(10,nM*0.0012),maxA=nM*0.22,still=motion<Math.max(5,nM*0.0008);
+      const{motion,still,nM,minA,maxA}=d.motionStep(cur);
       if(!still){d.stable=0;return null;}
       // 每 2 秒檢查一次鏡頭 2 有沒有被碰歪
       if(now-this.lastCheck>2000&&this.q0>=.5){this.lastCheck=now;const{cls,W,H}=auto.classify();const at=atFn(cls,W,H),sample=sampleFn(at);const Hb=mul3([W,0,0,0,H,0,0,0,1],cal.Hinv);
