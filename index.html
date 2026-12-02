@@ -573,7 +573,7 @@ const demo={canvas:document.createElement("canvas"),base:null,darts:[],truth:"",
       // 上方燈光造成的陰影：落在靶面、鏢尖下方
       {const Q=t=>this.project(d.x+d.tx*t+8*t,d.y+d.ty*t+70*t,0);const[a,b2]=Q(0),[c,e]=Q(.8);g.strokeStyle="rgba(0,0,0,.35)";g.lineWidth=5;g.lineCap="round";g.beginPath();g.moveTo(a,b2);g.lineTo(c,e);g.stroke();}
       const seg=(t0,t1,w,col)=>{const[a,b]=P(t0),[c,e]=P(t1);g.strokeStyle=col;g.lineWidth=w;g.lineCap="round";g.beginPath();g.moveTo(a,b);g.lineTo(c,e);g.stroke();};
-      seg(0,.2,2,"#707070");seg(.2,.5,6,"#2b2b2b");seg(.5,.78,3,"#ddd");
+      if(window.__faintTip){seg(0,.5,2,"rgba(120,120,120,.25)");seg(.5,.78,3,"#ddd");}else{seg(0,.2,2,"#707070");seg(.2,.5,6,"#2b2b2b");seg(.5,.78,3,"#ddd");}
       const[fx,fy]=P(.74),[gx,gy]=P(1);const dx=gx-fx,dy=gy-fy,l=Math.hypot(dx,dy)||1,nx=-dy/l*11,ny=dx/l*11;
       g.fillStyle=d.col;g.beginPath();g.moveTo(fx,fy);g.lineTo(gx+nx,gy+ny);g.lineTo(gx-nx,gy-ny);g.closePath();g.fill();}
     if(this.flyer){const t=(performance.now()-this.flyer.t0)/1000;if(t>.7)this.flyer=null;else{
@@ -1021,15 +1021,25 @@ const fast={W:160,H:120,canvas:document.createElement("canvas"),ctx:null,mask:nu
     const g=this.ctx;g.drawImage(src.el,0,0,this.W,this.H);const d=g.getImageData(0,0,this.W,this.H).data;
     const gray=new Uint8Array(this.W*this.H);for(const i of this.mask){const j=i*4;gray[i]=(d[j]+d[j+1]+d[j+2])/3;}
     const p=this.prev;this.prev=gray;if(!p)return;
-    let n=0,x0=1e9,x1=-1,y0=1e9,y1=-1;for(const i of this.mask){if(Math.abs(gray[i]-p[i])>22){n++;const x=i%this.W,y=(i/this.W)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
+    // 常常在變的像素（電子靶的燈、螢幕、雜點）記下來，不算進飛鏢的動作
+    if(!this.heat||this.heat.length!==gray.length)this.heat=new Float32Array(gray.length);const heat=this.heat;
+    const thr=Math.max(22,det.T*1.1);
+    let n=0,x0=1e9,x1=-1,y0=1e9,y1=-1,sx=0,sy=0;for(const i of this.mask){heat[i]*=.97;if(Math.abs(gray[i]-p[i])>thr){heat[i]+=1;if(heat[i]>2.5)continue;n++;const x=i%this.W,y=(i/this.W)|0;sx+=x;sy+=y;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
     const now=performance.now();
-    if(n>this.nM*.1){this.lastBig=now;return;}
-    if(n>=4&&n<=this.nM*.04&&Math.max(x1-x0,y1-y0)<this.W*.35&&now-this.lastBig>700)this.blip=now;
+    if(n>this.nM*.1||now<this.touchUntil){this.lastBig=now;this.track=[];return;}
+    if(n>=4&&n<=this.nM*.04&&Math.max(x1-x0,y1-y0)<this.W*.35&&now-this.lastBig>700){
+      // 彈出的鏢是「在移動的東西」：連續幾張畫面裡位置有往外、往下移動；原地閃一下的不算
+      const c=[sx/n,sy/n];this.track=(this.track||[]).filter(t=>now-t.t<500);
+      if(this.track.some(t=>now-t.t>=30&&Math.hypot(c[0]-t.c[0],c[1]-t.c[1])>=3))this.blip=now;
+      this.track.push({t:now,c});}
   },
+  touchUntil:0,track:[],heat:null,
   fresh(now){return this.blip>this.used&&now-this.blip>650&&now-this.blip<4000&&this.lastBig<this.blip;},
   consume(){this.used=Math.max(this.blip,performance.now());}
 };
 setInterval(()=>{try{fast.step();}catch(e){console.error(e);}},33);
+// 手指碰到螢幕時手機會輕微晃動：之後 1.5 秒內的小動作不當成彈出的鏢
+for(const ev of["pointerdown","touchstart"])document.addEventListener(ev,e=>{if(e.target&&e.target.closest&&e.target.closest("#demoBtns"))return;fast.touchUntil=performance.now()+1500;fast.consume();},{passive:true,capture:true});
 
 /* ========== 偵測 ========== */
 const BLOBS=new WeakMap(); // 每一鏢（事件）在畫面上的變化區塊，用來判斷鏢有沒有掉
@@ -1159,13 +1169,14 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
     else this.pending={tip:cand.tip,n:1};
     return false;
   },
+  isShadow(cur,ref,i){const k=i*3,sc=cur[k]+cur[k+1]+cur[k+2]+6,sr=ref[k]+ref[k+1]+ref[k+2]+6,lr=sc/sr;
+    if(lr>.45&&lr<.93){const dc=Math.abs((cur[k]+2)/sc-(ref[k]+2)/sr)+Math.abs((cur[k+1]+2)/sc-(ref[k+1]+2)/sr);if(dc<.05)return true;}return false;},
   findTip(cur,ref,off,all){
     const W=PW,H=this.PH,n=W*H,bin=new Uint8Array(n),T=this.T,m=this.mask;
     let total=0;
     for(let i=0;i<n;i++){ if(!m[i]||this.px(cur,ref,i,off)<=T) continue;
       // 陰影：三個顏色通道等比例變暗、色相不變，不是飛鏢本身
-      const k=i*3,sc=cur[k]+cur[k+1]+cur[k+2]+6,sr=ref[k]+ref[k+1]+ref[k+2]+6,lr=sc/sr;
-      if(lr>.45&&lr<.93){const dc=Math.abs((cur[k]+2)/sc-(ref[k]+2)/sr)+Math.abs((cur[k+1]+2)/sc-(ref[k+1]+2)/sr);if(dc<.05)continue;}
+      if(this.isShadow(cur,ref,i))continue;
       bin[i]=1;total++; }
     const dil=new Uint8Array(n);
     for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(bin[i]||bin[i-1]||bin[i+1]||bin[i-W]||bin[i+W]||bin[i-W-1]||bin[i-W+1]||bin[i+W-1]||bin[i+W+1])dil[i]=1;}
@@ -1181,9 +1192,25 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
     // 變化分散在很多地方（手機晃動、光線變化），不是一支飛鏢
     if(best.length<total*.5&&total>40){this.dbg.why="畫面晃動或光線變化";return {noise:true};}
     if(best.length>this.maskIdx.length*.08){this.dbg.why="變化範圍太大";return null;}
-    const tip=this.tipOf(best);this.dbg.tip=tip;
+    let tip=this.tipOf(best);
+    if(tip)tip=this.extendTip(tip,cur,ref,off,best);
+    this.dbg.tip=tip;
     if(!tip){this.dbg.why="變化在靶外，已忽略";return {noise:true};}
     return tip;
+  },
+  // 鏢身很細、顏色又跟靶差不多時，變化區塊常常只有鏢翼那一段，鏢尖被漏掉。
+  // 從找到的鏢尖往「鏢尖方向」沿著直線再找下去，只要還看得到淡淡的變化就繼續延伸。
+  extendTip(tip,cur,ref,off,blob){
+    const W=PW,H=this.PH,d=this.tipDir;if(!d)return tip;
+    let ext=0;for(const i of blob){const e=-((i%W-tip[0]*W)*d[0]+(((i/W)|0)-tip[1]*H)*d[1]);if(e<ext)ext=e;} // 區塊沿著鏢身方向的長度（負值）
+    const maxLen=Math.max(6,(this.tipLen||40)*1.15+ext); // 整支鏢在畫面上的長度扣掉已經看到的部分
+    const nx=-d[1],ny=d[0],T=this.T*.55;let x=tip[0]*W,y=tip[1]*H,miss=0,last=0;
+    for(let k=1;k<=maxLen;k++){const px=x-d[0]*k,py=y-d[1]*k;let hit=false;
+      for(const w of[-1,0,1]){const xx=Math.round(px+nx*w),yy=Math.round(py+ny*w);if(xx<0||yy<0||xx>=W||yy>=H)continue;const i=yy*W+xx;if(this.mask[i]&&this.px(cur,ref,i,off)>T&&!this.isShadow(cur,ref,i)){hit=true;break;}}
+      if(hit){last=k;miss=0;}else if(++miss>3)break;}
+    if(last<2)return tip;
+    const nt=[(x-d[0]*last)/W,(y-d[1]*last)/H];const[bx,by]=applyH(cal.H,nt[0],nt[1]);if(Math.hypot(bx,by)>178)return tip;
+    this.dbg.ext=last;return nt;
   },
   // 由一個變化區塊找鏢尖（畫面正規化座標）；鏢尖在靶外時傳回 null
   tipOf(best){
@@ -1193,6 +1220,8 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
     if(pos==="auto"&&cal.cam){let mx=0,my=0;for(const i of best){mx+=i%W;my+=(i/W)|0;}mx/=best.length;my/=best.length;
       const[bx,by]=applyH(cal.H,mx/W,my/H);const p0=cal.cam.project(bx,by,0),p1=cal.cam.project(bx,by,60);dir=[(p1[0]-p0[0])*W,(p1[1]-p0[1])*H];const l=Math.hypot(...dir)||1;dir=[dir[0]/l,dir[1]/l];}
     else dir={below:[0,-1],above:[0,1],left:[1,0],right:[-1,0],auto:[0,-1]}[pos];
+    this.tipDir=dir;this.tipLen=null;
+    if(pos==="auto"&&cal.cam){let mx=0,my=0;for(const i of best){mx+=i%W;my+=(i/W)|0;}mx/=best.length;my/=best.length;const[bx,by]=applyH(cal.H,mx/W,my/H);const p0=cal.cam.project(bx,by,0),p1=cal.cam.project(bx,by,isSoft()?150:130);this.tipLen=Math.hypot((p1[0]-p0[0])*W,(p1[1]-p0[1])*H);}
     const key=i=>-((i%W)*dir[0]+((i/W)|0)*dir[1]);
     let mxk=-1e9;for(const i of best)mxk=Math.max(mxk,key(i));
     let sx=0,sy=0,c=0;for(const i of best)if(key(i)>=mxk-1){sx+=i%W;sy+=(i/W)|0;c++;}
