@@ -230,6 +230,12 @@ input.sw:checked{background:var(--green)} input.sw:checked::after{left:21px;back
         <label class="field pcOnly cam2Only" id="pos2Field"><span>鏡頭 2 架設位置</span>
           <select id="pos2"><option value="left">左側</option><option value="right" selected>右側</option><option value="top">上方</option></select>
         </label>
+        <label class="field" id="boardTypeField"><span>靶的種類</span>
+          <select id="boardType"><option value="hard" selected>硬式（鋼鏢靶）</option><option value="soft">軟式（電子靶，標準 15.5 吋）</option></select>
+        </label>
+        <label class="field" id="demoColorsField"><span>示範靶配色</span>
+          <select id="demoColors"><option value="rg" selected>紅綠（傳統）</option><option value="rb">紅藍</option><option value="by">藍黃</option><option value="pale">淺色單區＋紅綠</option></select>
+        </label>
         <label class="field" id="demoAngleField"><span>示範靶拍攝角度</span>
           <select id="demoAngle">
             <option value="front">前下方</option>
@@ -281,7 +287,7 @@ input.sw:checked{background:var(--green)} input.sw:checked::after{left:21px;back
     <!-- 校正 -->
     <div class="panel" id="p-cal" hidden>
       <h2>校正靶面</h2>
-      <p class="note">把整個鏢靶放在畫面中央，紅綠色的雙倍圈要完整入鏡。網頁會自動找出靶的位置、大小和角度，斜拍也可以。</p>
+      <p class="note">把整個鏢靶放在畫面中央，最外圈的彩色雙倍圈要完整入鏡（紅綠、紅藍、藍黃等配色都可以；軟式靶請先在設定選「軟式」）。網頁會自動找出靶的位置、大小和角度，斜拍也可以。</p>
       <div class="calmsg" id="calMsg">正在尋找鏢靶…</div>
       <div class="calmsg" id="cal2Msg" hidden></div>
       <ul class="setupck" id="setupCheck" hidden></ul>
@@ -376,6 +382,13 @@ input.sw:checked{background:var(--green)} input.sw:checked::after{left:21px;back
 /* ========== 靶面幾何（單位 mm，標準硬靶尺寸）========== */
 const ORDER=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
 const R={ibull:6.35, obull:15.9, tIn:99, tOut:107, dIn:162, dOut:170};
+// 靶的種類：座標一律以「雙倍圈外緣 = 170」為準。硬式靶用國際標準尺寸；
+// 軟式靶（直徑 15.5 吋）各廠牌的圈寬略有不同，先用估計值，校正時再從畫面量出實際的圈和紅心大小。
+const BOARD_HARD={ibull:6.35,obull:15.9,tIn:99,tOut:107,dIn:162,dOut:170};
+const BOARD_SOFT={ibull:8.6,obull:19,tIn:96,tOut:106,dIn:159.5,dOut:170};
+const isSoft=()=>{const el=document.getElementById("boardType");return!!el&&el.value==="soft";};
+const DEMO_PAL={rg:{s1:"#1b1b1b",s2:"#e9dcb6",m1:"#c8312b",m2:"#1f8a4c"},rb:{s1:"#c8312b",s2:"#2a55c8",m1:"#2a55c8",m2:"#c8312b"},by:{s1:"#1b1b1b",s2:"#f2f0ea",m1:"#2a55c8",m2:"#e8b400"},pale:{s1:"#9a9a9a",s2:"#f2f0ea",m1:"#c8312b",m2:"#1f8a4c"}};
+function setBoard(prof){Object.assign(R,prof||(isSoft()?BOARD_SOFT:BOARD_HARD));}
 const CAL_TARGETS=[[0,-R.dOut],[R.dOut,0],[0,R.dOut],[-R.dOut,0]]; // 20、6、3、11 的雙倍外緣
 const D2R=Math.PI/180;
 const bpt=(deg,r)=>[r*Math.sin(deg*D2R),-r*Math.cos(deg*D2R)]; // 靶面角度（自 20 順時針）→ mm
@@ -514,12 +527,13 @@ const demo={canvas:document.createElement("canvas"),base:null,darts:[],truth:"",
     g.setTransform(S,0,0,S,230*S,230*S);
     g.fillStyle="#141414";g.beginPath();g.arc(0,0,225,0,7);g.fill();
     const ring=(r0,r1,a0,a1,col)=>{g.fillStyle=col;g.beginPath();g.arc(0,0,r1,a0,a1);g.arc(0,0,r0,a1,a0,true);g.closePath();g.fill();};
+    const P=DEMO_PAL[$("demoColors").value]||DEMO_PAL.rg,Rb=isSoft()?BOARD_SOFT:BOARD_HARD;
     for(let i=0;i<20;i++){const a0=(-90+i*18-9)*D2R,a1=a0+18*D2R,even=i%2===0;
-      const s=even?"#1b1b1b":"#e9dcb6",m=even?"#c8312b":"#1f8a4c";
-      ring(R.obull,R.tIn,a0,a1,s);ring(R.tIn,R.tOut,a0,a1,m);ring(R.tOut,R.dIn,a0,a1,s);ring(R.dIn,R.dOut,a0,a1,m);}
-    g.fillStyle="#1f8a4c";g.beginPath();g.arc(0,0,R.obull,0,7);g.fill();g.fillStyle="#c8312b";g.beginPath();g.arc(0,0,R.ibull,0,7);g.fill();
-    g.strokeStyle="#9a958a";g.lineWidth=.7;for(const r of[R.obull,R.tIn,R.tOut,R.dIn,R.dOut]){g.beginPath();g.arc(0,0,r,0,7);g.stroke();}
-    for(let i=0;i<20;i++){const a=(-90+i*18-9)*D2R;g.beginPath();g.moveTo(Math.cos(a)*R.obull,Math.sin(a)*R.obull);g.lineTo(Math.cos(a)*R.dOut,Math.sin(a)*R.dOut);g.stroke();}
+      const s=even?P.s1:P.s2,m=even?P.m1:P.m2;
+      ring(Rb.obull,Rb.tIn,a0,a1,s);ring(Rb.tIn,Rb.tOut,a0,a1,m);ring(Rb.tOut,Rb.dIn,a0,a1,s);ring(Rb.dIn,Rb.dOut,a0,a1,m);}
+    g.fillStyle=P.m2;g.beginPath();g.arc(0,0,Rb.obull,0,7);g.fill();g.fillStyle=P.m1;g.beginPath();g.arc(0,0,Rb.ibull,0,7);g.fill();
+    g.strokeStyle="#9a958a";g.lineWidth=.7;for(const r of[Rb.obull,Rb.tIn,Rb.tOut,Rb.dIn,Rb.dOut]){g.beginPath();g.arc(0,0,r,0,7);g.stroke();}
+    for(let i=0;i<20;i++){const a=(-90+i*18-9)*D2R;g.beginPath();g.moveTo(Math.cos(a)*Rb.obull,Math.sin(a)*Rb.obull);g.lineTo(Math.cos(a)*Rb.dOut,Math.sin(a)*Rb.dOut);g.stroke();}
     g.fillStyle="#eee";g.font="bold 20px sans-serif";g.textAlign="center";g.textBaseline="middle";
     for(let i=0;i<20;i++){const a=(-90+i*18)*D2R;g.fillText(ORDER[i],Math.cos(a)*196,Math.sin(a)*196);}
     const td=g.getImageData(0,0,tex.width,tex.height).data,TW=tex.width;
@@ -668,49 +682,85 @@ function waitReady(fn,n=0){if(src.ready()){fn();return;}if(n<100)setTimeout(()=>
 const AW=480;
 const auto={canvas:document.createElement("canvas"),
   // 取一張畫面，把每個像素分成：1 紅、2 綠、0 其他
-  classify(){
+  pal:null, // 靶的兩種交替顏色（色相），校正成功後固定下來給之後的檢查用
+  // 找出畫面中央最多的兩種鮮豔顏色：紅綠、紅藍、藍黃……都可以
+  findPalette(d,W,H){const hist=new Float32Array(36);
+    for(let y=Math.floor(H*.15);y<H*.85;y+=2)for(let x=Math.floor(W*.15);x<W*.85;x+=2){const j=(y*W+x)*4,r=d[j],gg=d[j+1],b=d[j+2];const mx=Math.max(r,gg,b),mn=Math.min(r,gg,b);
+      const sat=(mx-mn)/(mx||1);if(mx<60||mx-mn<50||sat<.45)continue; // 牆壁、木頭這類淡淡的顏色不算
+      let hue;if(mx===r)hue=((gg-b)/(mx-mn)+6)%6;else if(mx===gg)hue=(b-r)/(mx-mn)+2;else hue=(r-gg)/(mx-mn)+4;hist[Math.floor(hue*60/10)%36]+=sat*sat;}
+    const sm=hist.map((v,i)=>v+.5*(hist[(i+35)%36]+hist[(i+1)%36]));const cd=(a,b)=>{const d=Math.abs(a-b)%36;return Math.min(d,36-d);};
+    let a=0;for(let i=1;i<36;i++)if(sm[i]>sm[a])a=i;let b=-1;for(let i=0;i<36;i++)if(cd(i,a)>=5&&(b<0||sm[i]>sm[b]))b=i;
+    let h1=a*10+5,h2=b*10+5;const redD=h=>Math.min(h,360-h);if(redD(h2)<redD(h1))[h1,h2]=[h2,h1]; // 比較接近紅色的當作「20 的雙倍圈」那一色
+    const rg=redD(h1)<=30&&h2>=70&&h2<=180;return{h1,h2,rg,amb:!rg};},
+  classify(fresh){
     const[w,h]=src.size();const AH=Math.round(AW*h/w);const c=this.canvas;c.width=AW;c.height=AH;
     const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(src.el,0,0,AW,AH);const d=g.getImageData(0,0,AW,AH).data;
-    const cls=new Uint8Array(AW*AH);
-    for(let i=0,j=0;i<cls.length;i++,j+=4){const r=d[j],gg=d[j+1],b=d[j+2];const mx=Math.max(r,gg,b),mn=Math.min(r,gg,b);if(mx<35||mx-mn<28||(mx-mn)/mx<.28)continue;
+    if(fresh||!this.pal)this.pal=this.findPalette(d,AW,AH);const P=this.pal;
+    const hd=(a,b)=>{const x=Math.abs(a-b)%360;return Math.min(x,360-x);};
+    const cls=new Uint8Array(AW*AH),lab=new Uint8Array(AW*AH);
+    for(let i=0,j=0;i<cls.length;i++,j+=4){const r=d[j],gg=d[j+1],b=d[j+2];const mx=Math.max(r,gg,b),mn=Math.min(r,gg,b);
+      if(mx<35||mx-mn<28||(mx-mn)/mx<.28){lab[i]=mx<80?3:mx>150?4:0;continue;}
       let hue;if(mx===r)hue=((gg-b)/(mx-mn)+6)%6;else if(mx===gg)hue=(b-r)/(mx-mn)+2;else hue=(r-gg)/(mx-mn)+4;hue*=60;
-      if(hue<25||hue>330)cls[i]=1;else if(hue>75&&hue<175)cls[i]=2;}
-    return{cls,W:AW,H:AH};
+      if(P.rg){if(hue<25||hue>330)cls[i]=1;else if(hue>75&&hue<175)cls[i]=2;}
+      else{const d1=hd(hue,P.h1),d2=hd(hue,P.h2);if(d1<35&&d1<=d2)cls[i]=1;else if(d2<35)cls[i]=2;}
+      lab[i]=cls[i]||5;}
+    return{cls,lab,W:AW,H:AH};
   },
-  run(){
-    const{cls,W,H}=this.classify();
+  swapPal(cls){for(let i=0;i<cls.length;i++)if(cls[i])cls[i]=3-cls[i];const P=this.pal;[P.h1,P.h2]=[P.h2,P.h1];},
+  run(main){ // main：主鏡頭的完整校正（會重新量軟式靶的圈）；第二鏡頭、晃動重校沿用量好的尺寸
+    if(main)setBoard();
+    const{cls,lab,W,H}=this.classify(true);
     const at=(x,y)=>{x|=0;y|=0;return(x<0||y<0||x>=W||y>=H)?-1:cls[y*W+x];};
     // 1. 找「環狀」的紅綠區塊（雙倍圈）：外框大、中心靠近畫面中央、內部大多空心
-    const lab=new Int32Array(W*H);let best=null,L=0;const st=[];
-    for(let s=0;s<W*H;s++){if(!cls[s]||lab[s])continue;L++;let n=0,x0=W,x1=0,y0=H,y1=0;const px=[];st.push(s);lab[s]=L;
+    const comp=new Int32Array(W*H);let best=null,filled=null,L=0;const comps=[];const st=[];
+    for(let s=0;s<W*H;s++){if(!cls[s]||comp[s])continue;L++;let n=0,x0=W,x1=0,y0=H,y1=0;const px=[];st.push(s);comp[s]=L;
       while(st.length){const i=st.pop();n++;const x=i%W,y=(i/W)|0;px.push(i);if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
-        for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=W||yy>=H)continue;const j=yy*W+xx;if(cls[j]&&!lab[j]){lab[j]=L;st.push(j);}}}
+        for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=W||yy>=H)continue;const j=yy*W+xx;if(cls[j]&&!comp[j]){comp[j]=L;st.push(j);}}}
       const bw=x1-x0+1,bh=y1-y0+1,cx=(x0+x1)/2,cy=(y0+y1)/2;
+      if(n>20)comps.push({px,cx,cy});
       if(Math.min(bw,bh)<Math.min(W,H)*.15)continue;
       if(Math.abs(cx-W/2)>W*.33||Math.abs(cy-H/2)>H*.33)continue;
-      if(n/(bw*bh)>.4)continue;
+      if(n/(bw*bh)>.4){if(!filled||bw*bh>filled.area)filled={area:bw*bh,px,cx,cy,x0,x1,y0,y1};continue;} // 實心：整面都有顏色的靶（例如紅藍軟式靶）
       if(!best||bw*bh>best.area)best={area:bw*bh,px,cx,cy};}
-    if(!best) return {ok:false,msg:"找不到鏢靶。請把整個靶放在畫面中央，紅綠圈要完整入鏡，光線要夠。"};
+    if(!best&&filled&&!this.pal.rg){ // 整面有顏色的靶可能被分隔線切成好幾塊：把落在同一個靶範圍內的色塊合起來
+      const F=filled,px=[];for(const c of comps)if(c.cx>=F.x0&&c.cx<=F.x1&&c.cy>=F.y0&&c.cy<=F.y1)for(const i of c.px)px.push(i);
+      let x0=W,x1=0,y0=H,y1=0;for(const i of px){const x=i%W,y=(i/W)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+      best=filled={area:(x1-x0)*(y1-y0),px,cx:(x0+x1)/2,cy:(y0+y1)/2};}
+    if(!best) return {ok:false,msg:"找不到鏢靶。請把整個靶放在畫面中央，外圈的彩色雙倍圈要完整入鏡，光線要夠。"};
     // 2. 沿各方向取最外側的點，擬合橢圓（雙倍圈外緣）
     const NB=180,far=new Array(NB).fill(null);
     for(const i of best.px){const x=i%W+.5,y=((i/W)|0)+.5;const a=Math.atan2(y-best.cy,x-best.cx);const k=Math.floor((a+Math.PI)/(2*Math.PI)*NB)%NB;const r=Math.hypot(x-best.cx,y-best.cy);if(!far[k]||r>far[k][2])far[k]=[x,y,r];}
     const pts=far.filter(Boolean).map(p=>[p[0],p[1]]);
-    if(pts.length<40) return {ok:false,msg:"靶的紅綠圈不完整，請讓整個靶入鏡。"};
+    if(pts.length<40) return {ok:false,msg:"靶的彩色雙倍圈不完整，請讓整個靶入鏡。"};
     const E=fitEllipseRansac(pts,best.cx,best.cy);
     if(!E) return {ok:false,msg:"辨識不出靶的形狀，請換個角度再試。"};
     // 3. 由橢圓得到仿射對應，再用紅綠交錯的花紋找出旋轉角度
     const sample=(H3,deg,r)=>{const[bx,by]=bpt(deg,r);const[x,y]=applyH(H3,bx,by);return at(x,y);};
     const expect=deg=>{const idx=Math.floor((((deg+9)%360)+360)%360/18);return idx%2===0?1:2;};
     const affH=psi=>{const c=Math.cos(psi*D2R),s=Math.sin(psi*D2R);const M=[E.L[0]*c+E.L[1]*s,-E.L[0]*s+E.L[1]*c,E.L[2]*c+E.L[3]*s,-E.L[2]*s+E.L[3]*c];return[M[0]/170,M[1]/170,E.cx,M[2]/170,M[3]/170,E.cy,0,0,1];};
-    const score=(H3)=>{let sc=0;for(let a=0;a<360;a+=3){for(const r of[166,103]){const c=sample(H3,a,r);if(c===expect(a))sc++;else if(c>0)sc--;}}return sc;};
+    const rD=(R.dIn+R.dOut)/2,rT=(R.tIn+R.tOut)/2;
+    const score=(H3)=>{let sc=0;for(let a=0;a<360;a+=3){for(const r of[rD,rT]){const c=sample(H3,a,r);if(c===expect(a))sc++;else if(c>0)sc--;}}return sc;};
     let bestPsi=0,bestSc=-1e9;
     for(let p=0;p<360;p+=1){const sc=score(affH(p));if(sc>bestSc){bestSc=sc;bestPsi=p;}}
     // 紅綠花紋每 36° 重複一次：挑讓 20 最接近畫面正上方的那個
-    let psi=bestPsi,upBest=-1e9;
-    for(let k=0;k<10;k++){const p=(bestPsi+k*36)%360;const Hh=affH(p);const[x0,y0]=applyH(Hh,0,0),[x1,y1]=applyH(Hh,0,-170);const up=-(y1-y0)/Math.hypot(x1-x0,y1-y0);if(up>upBest){upBest=up;psi=p;}}
+    let psi=bestPsi,upBest=-1e9,swap=false;
+    // 不是紅色系的靶，分不出哪一色在 20：兩種配法都試，挑 20 最接近正上方的
+    for(let k=0;k<(this.pal.amb?20:10);k++){const p=(bestPsi+k*(this.pal.amb?18:36))%360;const Hh=affH(p);const[x0,y0]=applyH(Hh,0,0),[x1,y1]=applyH(Hh,0,-170);const up=-(y1-y0)/Math.hypot(x1-x0,y1-y0);if(up>upBest){upBest=up;psi=p;swap=this.pal.amb&&k%2===1;}}
+    if(swap)this.swapPal(cls);
     let Hb=affH(psi);
     // 4. 以紅綠圈、單倍區、紅心的顏色吻合度為目標，逐步微調成完整的透視對應（可處理斜拍）
-    Hb=this.optimize(Hb,at,expect);
+    const labAt=(x,y)=>{x|=0;y|=0;return(x<0||y<0||x>=W||y>=H)?-1:lab[y*W+x];};
+    // 單倍區沒有顏色的靶（紅綠、藍黃……）用顏色吻合度；整面都有顏色的靶連單倍區的顏色也一起比對
+    let sg=0;if(best===filled){let same=0,opp=0;for(let a=0;a<360;a+=3)for(const r of[60,135]){const c=sample(Hb,a,r);if(c===expect(a))same++;else if(c>0)opp++;}sg=same>opp?1:-1;}
+    const opt1=H=>this.optimize(H,at,expect,sg);
+    // 整面有顏色或非紅綠的靶比較容易卡在錯的位置：從幾個不同的起點各對一次，挑吻合度最高的
+    const opt=H=>{if(this.pal.rg&&!sg)return opt1(H);let bestH=null;for(const[dx,dy]of[[0,0],[10,0],[-10,0],[0,10],[0,-10]]){const Hs=H.slice();Hs[0]+=dx*H[6];Hs[1]+=dx*H[7];Hs[2]+=dx*H[8];Hs[3]+=dy*H[6];Hs[4]+=dy*H[7];Hs[5]+=dy*H[8];const r=opt1(Hs);if(!bestH||r.sc>bestH.sc)bestH=r;}return bestH;};
+    Hb=opt(Hb);
+    // 對齊後再確認一次「20 在哪」：用完整的透視對應看哪一格最接近畫面正上方（斜拍時比一開始的估計可靠）
+    {const stA=this.pal.amb?18:36;let bk=0,bu=-1e9;const[x0,y0]=applyH(Hb,0,0);
+      for(let k=0;k<360/stA;k++){const[x1,y1]=applyH(Hb,...bpt(k*stA,170));const up=-(y1-y0)/Math.hypot(x1-x0,y1-y0);if(up>bu){bu=up;bk=k;}}
+      if(bk){const d=bk*stA*D2R,c=Math.cos(d),s=Math.sin(d);Hb=mul3(Hb,[c,-s,0,s,c,0,0,0,1]);if((bk*stA/18)%2===1)this.swapPal(cls);Hb=opt(Hb);}}
+    if(main&&isSoft()){const m=this.measure(Hb,at);if(m){setBoard(m);Hb=opt(Hb);const m2=this.measure(Hb,at);if(m2)setBoard(m2);}}
     const q=this.quality(Hb,sample,expect);
     if(q<.55) return {ok:false,msg:"找到的靶不太可靠（吻合度 "+Math.round(q*100)+"%），請調整角度或光線後再試。"};
     // 換成 0~1 的正規化座標
@@ -739,12 +789,14 @@ const auto={canvas:document.createElement("canvas"),
     if(S.length<12)return null;
     return fitH(S,D);
   },
-  optimize(H0,at,expect){
+  optimize(H0,at,expect,sg=0){ // sg：單倍區的顏色 0＝沒顏色，1＝跟雙倍圈同色，-1＝相反色
     // 取樣點：[靶面 x, y, 期望顏色]；期望 0 代表不該是紅綠色
     const S=[];
-    for(let a=0;a<360;a+=1.5){const e=expect(a);for(const r of[163.5,166,168.5])S.push([...bpt(a,r),e]);for(const r of[100.5,103,105.5])S.push([...bpt(a,r),e]);}
-    for(let a=0;a<360;a+=3){for(const r of[25,60,95.5,110.5,135,158.5,174,185])S.push([...bpt(a,r),0]);}
-    for(let a=0;a<360;a+=30){S.push([...bpt(a,3),1]);S.push([...bpt(a,11),2]);}
+    const rD=(R.dIn+R.dOut)/2,rT=(R.tIn+R.tOut)/2,hw=Math.min(2.5,(R.dOut-R.dIn)/2-1.5);
+    for(let a=0;a<360;a+=1.5){const e=expect(a);for(const r of[rD-hw,rD,rD+hw])S.push([...bpt(a,r),e]);for(const r of[rT-hw,rT,rT+hw])S.push([...bpt(a,r),e]);}
+    for(let a=0;a<360;a+=3){const es=sg?(sg>0?expect(a):3-expect(a)):0;for(const r of[25,60,R.tIn-3.5,R.tOut+3.5,135,R.dIn-3.5])S.push([...bpt(a,r),es]);for(const r of[R.dOut+4,185])S.push([...bpt(a,r),0]);}
+    if(sg)for(let k=0;k<20;k++)for(const r of[40,80,130])for(const d of[-1.2,1.2])S.push([...bpt(k*18-9+d*(90/r),r),sg>0?expect(k*18-9+d):3-expect(k*18-9+d)]); // 扇區分界兩側
+    for(let a=0;a<360;a+=30){S.push([...bpt(a,R.ibull/2),1]);S.push([...bpt(a,(R.ibull+R.obull)/2),2]);}
     const score=H=>{let sc=0;for(const[x,y,e]of S){const w=H[6]*x+H[7]*y+H[8];const c=at((H[0]*x+H[1]*y+H[2])/w,(H[3]*x+H[4]*y+H[5])/w);if(c<0)continue;if(e===0){if(c>0)sc-=1;else sc+=.5;}else if(c===e)sc+=1;else if(c>0)sc-=1;else sc-=.3;}return sc;};
     let P=CAL_TARGETS.map(t=>applyH(H0,t[0],t[1]));
     const mk=P=>fitH(CAL_TARGETS,P);
@@ -758,9 +810,37 @@ const auto={canvas:document.createElement("canvas"),
       const k=st/rad();for(const f of[1+k,1-k])out.push(P.map(p=>[c[0]+(p[0]-c[0])*f,c[1]+(p[1]-c[1])*f]));
       return out;};
     for(let st=8;st>=.25;st/=2){let improved=true,guard=0;while(improved&&guard++<60){improved=false;for(const Q of moves(st)){const H=mk(Q);if(!H)continue;const sc=score(H);if(sc>best){best=sc;P=Q;improved=true;}}}}
-    return mk(P);
+    const Hr=mk(P);Hr.sc=best;return Hr;
   },
-  quality(Hb,sample,expect){let ok=0,n=0;for(let a=0;a<360;a+=2)for(const r of[166,103]){n++;if(sample(Hb,a,r)===expect(a))ok++;}return ok/n;}
+  quality(Hb,sample,expect){let ok=0,n=0;const rD=(R.dIn+R.dOut)/2,rT=(R.tIn+R.tOut)/2;for(let a=0;a<360;a+=2)for(const r of[rD,rT]){n++;if(sample(Hb,a,r)===expect(a))ok++;}return ok/n;},
+  // 以分界線兩側「顏色類別不同」為目標微調四個角點：圈的內外緣、扇區分界線、紅心
+  optimizeEdges(H0,labAt,at){
+    const P=[];// [x1,y1,x2,y2,w]：兩點應該不同類
+    const rad=[R.obull,R.tIn,R.tOut,R.dIn,R.dOut];
+    for(let a=0;a<360;a+=2.5)for(const r of rad){const e=Math.max(1.6,r*.012);P.push([...bpt(a,r-e),...bpt(a,r+e),r===R.dOut?2:1]);}
+    for(let k=0;k<20;k++){const b=k*18-9;for(const r of[(R.obull+R.tIn)/2,(R.tIn+R.tOut)/2,(R.tOut+R.dIn)/2,(R.dIn+R.dOut)/2]){const da=Math.max(1.2,90/r);P.push([...bpt(b-da,r),...bpt(b+da,r),1]);}}
+    const S=[];for(let a=0;a<360;a+=3){for(const r of[(R.dIn+R.dOut)/2,(R.tIn+R.tOut)/2])S.push([...bpt(a,r),EXPECT(a)]);}
+    const score=H=>{let sc=0;const f=(x,y)=>{const w=H[6]*x+H[7]*y+H[8];return[(H[0]*x+H[1]*y+H[2])/w,(H[3]*x+H[4]*y+H[5])/w];};
+      for(const[x1,y1,x2,y2,w]of P){const a=labAt(...f(x1,y1)),b=labAt(...f(x2,y2));if(a<0||b<0)continue;sc+=a!==b?w:-.5*w;}
+      for(const[x,y,e]of S){const c=at(...f(x,y));if(c===e)sc+=1.5;else if(c>0)sc-=1.5;}
+      return sc;};
+    let Q=CAL_TARGETS.map(t=>applyH(H0,t[0],t[1]));const mk=Q=>fitH(CAL_TARGETS,Q);let best=score(mk(Q));
+    const cen=()=>[(Q[0][0]+Q[1][0]+Q[2][0]+Q[3][0])/4,(Q[0][1]+Q[1][1]+Q[2][1]+Q[3][1])/4];
+    const rad0=()=>{const c=cen();return Q.reduce((s,p)=>s+Math.hypot(p[0]-c[0],p[1]-c[1]),0)/4;};
+    const moves=st=>{const out=[];for(let i=0;i<4;i++)for(const d of[[st,0],[-st,0],[0,st],[0,-st]])out.push(Q.map((p,j)=>j===i?[p[0]+d[0],p[1]+d[1]]:p));
+      for(const d of[[st,0],[-st,0],[0,st],[0,-st]])out.push(Q.map(p=>[p[0]+d[0],p[1]+d[1]]));
+      const c=cen(),ang=st/rad0();for(const t of[ang,-ang]){const co=Math.cos(t),si=Math.sin(t);out.push(Q.map(p=>[c[0]+(p[0]-c[0])*co-(p[1]-c[1])*si,c[1]+(p[0]-c[0])*si+(p[1]-c[1])*co]));}
+      const k=st/rad0();for(const f of[1+k,1-k])out.push(Q.map(p=>[c[0]+(p[0]-c[0])*f,c[1]+(p[1]-c[1])*f]));return out;};
+    for(let st=6;st>=.25;st/=2){let imp=true,g=0;while(imp&&g++<60){imp=false;for(const Z of moves(st)){const H=mk(Z);if(!H)continue;const sc=score(H);if(sc>best){best=sc;Q=Z;imp=true;}}}}
+    return mk(Q);},
+  // 量出軟式靶的實際圈位置：沿著每個方向看「有顏色」的比例，找出雙倍圈、三倍圈和紅心的範圍
+  measure(Hb,at){const f=[];for(let r=0;r<=172;r+=.5){let c=0,n=0;for(let a=0;a<360;a+=3){const[x,y]=applyH(Hb,...bpt(a,r));const v=at(x,y);if(v<0)continue;n++;if(v>0)c++;}f.push(n?c/n:0);}
+    const F=r=>f[Math.round(r*2)];let dIn=null;for(let r=168;r>120;r-=.5)if(F(r)<.5){dIn=r+.5;break;}
+    if(dIn==null||170-dIn<4||170-dIn>25)return null;
+    let tOut=null,tIn=null;for(let r=dIn-6;r>50;r-=.5){if(tOut==null){if(F(r)>=.5)tOut=r+.5;}else if(F(r)<.5){tIn=r+.5;break;}}
+    if(tOut==null||tIn==null||tOut-tIn<4||tOut-tIn>25)return null;
+    let ob=null;for(let r=2;r<45;r+=.5)if(F(r)<.5){ob=r;break;}
+    const prof={dOut:170,dIn,tIn,tOut,obull:ob&&ob>8?ob:BOARD_SOFT.obull,ibull:ob&&ob>8?ob*.45:BOARD_SOFT.ibull};return prof;},
 };
 // 橢圓擬合：A x²+B xy+C y²+D x+E y=1（以中心附近為原點），RANSAC 排除干擾點
 function fitConic(P,ox,oy){const N=Array.from({length:5},()=>new Array(5).fill(0)),b=new Array(5).fill(0);
@@ -788,7 +868,7 @@ function fitEllipseRansac(P,ox,oy){
 function runAuto(silent){
   if(!src.type||!src.ready())return;
   if(cal.manual)return;
-  let res;try{res=auto.run();}catch(e){console.error(e);res={ok:false,msg:"自動校正失敗："+e.message};}
+  let res;try{res=auto.run(true);}catch(e){console.error(e);res={ok:false,msg:"自動校正失敗："+e.message};}
   if(res.ok){cal.setH(res.H);cal.ok=true;const m=$("calMsg");
     let cut=false;for(let a=0;a<360;a+=10){const[u,v]=applyH(res.H,...bpt(a,180));if(u<.01||u>.99||v<.01||v>.99)cut=true;}
     const wide=zoomOptions().find(o=>o.dir<0);
@@ -1469,27 +1549,28 @@ function syncOpts(){const t=$("gameType").value,is01=/^\d+$/.test(t);$("opts01")
   if(!is01&&document.activeElement!==$("rounds"))$("rounds").value=t==="countup"?8:20;
   const n=+$("nPlayers").value,box=$("names"),old=[...box.querySelectorAll("input")].map(i=>i.value);box.innerHTML="";
   for(let i=0;i<n;i++){const l=document.createElement("label");l.className="field";const s=document.createElement("span");s.textContent="玩家 "+(i+1);const inp=document.createElement("input");inp.type="text";inp.id="name"+i;inp.value=old[i]??(store.get("names",[])[i]||"玩家"+(i+1));inp.oninput=saveSettings;l.append(s,inp);box.appendChild(l);}
-  $("camPick").hidden=$("srcType").value!=="camera";$("demoAngleField").hidden=$("srcType").value!=="demo";
+  $("camPick").hidden=$("srcType").value!=="camera";$("demoAngleField").hidden=$("srcType").value!=="demo";$("demoColorsField").hidden=$("srcType").value!=="demo";
   const pc=pcMode(),two=pcTwo(),cam=$("srcType").value==="camera";$("nCamsField").hidden=!pc;$("camPosField").hidden=pc;
   document.querySelectorAll(".pcOnly").forEach(e=>e.hidden=!pc);document.querySelectorAll(".cam2Only").forEach(e=>e.hidden=!two);
   $("camPick2").hidden=!two||!cam;$("camPickLab").textContent=pc?"鏡頭 1":"鏡頭";
   // 兩個鏡頭不能選同一個位置
   if(two&&$("pos1").value===$("pos2").value){$("pos2").value=["left","right","top"].find(v=>v!==$("pos1").value);}
   cal.pos=pc?"auto":undefined;cam2.cal.pos="auto";layoutCams();}
-function saveSettings(){const prev=store.get("settings",{})||{};store.set("settings",{camId:camPicked||src.type==="camera"?$("camSelect").value:prev.camId,zoom:src.type==="camera"?(src.zoom||1):(prev.zoom||1),srcType:$("srcType").value,camPos:$("camPos").value,gameType:$("gameType").value,nPlayers:$("nPlayers").value,doubleOut:$("doubleOut").checked,doubleIn:$("doubleIn").checked,speak:$("speak").checked,autoBounce:$("autoBounce").checked,devMode:$("devMode").value,nCams:$("nCams").value,pos1:$("pos1").value,pos2:$("pos2").value,camId2:cam2.on&&cam2.src.type==="camera"?$("camSelect2").value:(prev.camId2||"")});
+function saveSettings(){const prev=store.get("settings",{})||{};store.set("settings",{camId:camPicked||src.type==="camera"?$("camSelect").value:prev.camId,zoom:src.type==="camera"?(src.zoom||1):(prev.zoom||1),srcType:$("srcType").value,camPos:$("camPos").value,gameType:$("gameType").value,nPlayers:$("nPlayers").value,doubleOut:$("doubleOut").checked,doubleIn:$("doubleIn").checked,speak:$("speak").checked,autoBounce:$("autoBounce").checked,devMode:$("devMode").value,nCams:$("nCams").value,pos1:$("pos1").value,pos2:$("pos2").value,boardType:$("boardType").value,camId2:cam2.on&&cam2.src.type==="camera"?$("camSelect2").value:(prev.camId2||"")});
   store.set("names",[...$("names").querySelectorAll("input")].map(i=>i.value));}
-(function loadSettings(){const s=store.get("settings",null);if(s){for(const k of["srcType","camPos","gameType","nPlayers","devMode","nCams","pos1","pos2"])if(s[k])$(k).value=s[k];for(const k of["doubleOut","doubleIn","speak","autoBounce"])if(k in s)$(k).checked=s[k];}
+(function loadSettings(){const s=store.get("settings",null);if(s){for(const k of["srcType","camPos","gameType","nPlayers","devMode","nCams","pos1","pos2","boardType"])if(s[k])$(k).value=s[k];for(const k of["doubleOut","doubleIn","speak","autoBounce"])if(k in s)$(k).checked=s[k];}
   if(!s||!s.devMode)$("devMode").value=matchMedia("(pointer:fine)").matches&&!/Android|iPhone|iPad/i.test(navigator.userAgent)?"pc":"phone";
   if(!window.isSecureContext&&location.protocol!=="file:"){$("srcType").value="demo";}})();
 for(const id of["devMode","nCams","pos1","pos2","camSelect2"])$(id).addEventListener("change",()=>{if(id==="pos2"&&$("pos1").value===$("pos2").value)$("pos1").value=["left","right","top"].find(v=>v!==$("pos2").value);syncOpts();saveSettings();});
 for(const id of["srcType","camPos","gameType","nPlayers","doubleOut","doubleIn","speak","demoAngle"])$(id).addEventListener("change",()=>{syncOpts();saveSettings();if(["gameType","nPlayers","doubleOut","doubleIn"].includes(id)&&game.cfg&&!game.events.length)startGame();});
 $("rounds").addEventListener("change",()=>{if(game.cfg&&!game.events.length)startGame();});
 $("autoBounce").addEventListener("change",saveSettings);
+for(const id of["boardType","demoColors"])$(id).addEventListener("change",()=>{saveSettings();setBoard();demo.base=null;if(typeof demo2!=="undefined"&&demo2)demo2.base=null;if(src.type&&step==="cal")setTimeout(()=>{try{afterSource();}catch(e){}},150);});
 $("autoDetect").addEventListener("change",()=>{det.lastStatus="";renderStatus("","");if($("autoDetect").checked)det.arm(true);});
 syncOpts();
 if(restoreGame())toast("已接續上次沒打完的比賽。要重來請按右上角 ⚙ →「重新開局」。",4000);
 if("serviceWorker" in navigator&&window.isSecureContext&&location.protocol!=="file:"&&location.hostname!=="localhost"){navigator.serviceWorker.register("sw.js").catch(()=>{});}
-window.__dart={cam2,demo2,scoreAt,replay,checkout,demo,det,game,cal,auto,runAuto,fitH,applyH,invH};
+window.__dart={R,cam2,demo2,scoreAt,replay,checkout,demo,det,game,cal,auto,runAuto,fitH,applyH,invH};
 </script>
 </body>
 </html>
