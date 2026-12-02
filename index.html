@@ -304,6 +304,7 @@ input.sw:checked{background:var(--green)} input.sw:checked::after{left:21px;back
     <button class="it" id="btnGoSetup">回到設定<small>換模式、人數、鏡頭</small><span>›</span></button>
     <button class="it" id="btnRef">重設參考畫面<span>›</span></button>
     <button class="it dan" id="btnNew">重新開局<span>›</span></button>
+    <button class="it dan" id="btnQuit">結束（放棄）比賽<small>不計成績，回到設定</small><span>›</span></button>
     <div class="log" id="log"></div>
     <button id="btnMenuClose">關閉</button>
   </div>
@@ -1129,6 +1130,11 @@ $("btnUndo").onclick=()=>{closeMenu();if(!game.events.length)return;const e=game
 $("btnEndTurn").onclick=()=>{closeMenu();if(blocked())return;const p=game.st.cur;game.events.push({t:"end"});recompute();afterChange(p);};
 $("btnRef").onclick=()=>{closeMenu();det.arm(false);toast("已用目前畫面當作參考");};
 let confirmNew=0;$("btnNew").onclick=()=>{const now=Date.now();if(now-confirmNew>3000&&game.events.length){confirmNew=now;toast("再按一次確認重新開局");return;}confirmNew=0;closeMenu();startGame();det.arm(false);};
+// 結束（放棄）比賽：清掉這場比賽（含手機裡保存的進度），回到設定頁
+let confirmQuit=0;$("btnQuit").onclick=()=>{if(!game.cfg){closeMenu();setStep("setup");return;}const now=Date.now();
+  if(now-confirmQuit>3000){confirmQuit=now;toast("再按一次確認放棄這場比賽");return;}confirmQuit=0;closeMenu();
+  log("放棄比賽");game.cfg=null;game.events=[];game.st=null;game.showingPrev=false;store.set("game",null);det.state="off";det.turnBlobs=[];
+  setStep("setup");toast("已結束這場比賽");};
 $("btnRecal").onclick=()=>{closeMenu();setStep("cal");};
 $("btnGoSetup").onclick=()=>{closeMenu();setStep("setup");};
 $("btnMenu").onclick=()=>{$("menuSpeak").checked=$("speak").checked;$("menu").hidden=false;};
