@@ -282,7 +282,8 @@ input.sw:checked{background:var(--green)} input.sw:checked::after{left:21px;back
       </div>
       <div class="row" id="names"></div>
       <label class="chk"><input type="checkbox" id="speak" checked> 語音報分</label>
-      <p class="hint" id="appVer" style="text-align:right;margin-top:14px;opacity:.6">實拍偵測計分 V1.00</p>
+      <p class="note">架設小提醒：鏡頭（或手機夾）最好鎖在靶架或靶的外框上，不要用另外一支腳架。鏡頭跟靶一起晃，畫面上的位置就不會偏；就算被震得偏了一點，程式也會自動對齊。</p>
+      <p class="hint" id="appVer" style="text-align:right;margin-top:14px;opacity:.6">實拍偵測計分 V2.00</p>
     </div>
 
     <!-- 校正 -->
@@ -331,6 +332,7 @@ input.sw:checked{background:var(--green)} input.sw:checked::after{left:21px;back
       <button id="btnKnock">模擬打掉一鏢</button>
       <button id="btnBump">模擬碰到手機</button>
       <button id="btnPull">模擬拔鏢</button>
+      <label class="chk"><input type="checkbox" id="demoShake"> 每鏢都震一下（模擬鏡頭裝在靶架上）</label>
       <span class="hint" id="demoTruth"></span>
     </div>
     <div class="bigbtns">
@@ -539,8 +541,10 @@ const demo={canvas:document.createElement("canvas"),base:null,darts:[],truth:"",
     for(let i=0;i<20;i++){const a=(-90+i*18)*D2R;g.fillText(ORDER[i],Math.cos(a)*196,Math.sin(a)*196);}
     const td=g.getImageData(0,0,tex.width,tex.height).data,TW=tex.width;
     const out=new ImageData(this.W,this.H),o=out.data;const Hi=invH(this.truthH());
+    // 每個像素取 2×2 個點平均（跟真的鏡頭一樣，細線會有一點模糊，鏡頭稍微移動時畫面才不會整片閃爍）
     for(let y=0;y<this.H;y++)for(let x=0;x<this.W;x++){const k=(y*this.W+x)*4;const[bx,by]=applyH(Hi,(x+.5)/this.W,(y+.5)/this.H);const r=Math.hypot(bx,by);
-      if(r<225){const tx=Math.floor(bx*S+230*S),ty=Math.floor(by*S+230*S),j=(ty*TW+tx)*4;o[k]=td[j];o[k+1]=td[j+1];o[k+2]=td[j+2];}
+      if(r<225){let a0=0,a1=0,a2=0;for(const[ox,oy]of[[.25,.25],[.75,.25],[.25,.75],[.75,.75]]){const[qx,qy]=applyH(Hi,(x+ox)/this.W,(y+oy)/this.H);const tx=Math.min(TW-1,Math.max(0,Math.floor(qx*S+230*S))),ty=Math.min(TW-1,Math.max(0,Math.floor(qy*S+230*S))),j=(ty*TW+tx)*4;a0+=td[j];a1+=td[j+1];a2+=td[j+2];}
+        o[k]=a0/4;o[k+1]=a1/4;o[k+2]=a2/4;}
       else{const t=y/this.H;o[k]=91-30*t;o[k+1]=76-24*t;o[k+2]=61-19*t;
         if(x>40&&x<150&&y>60&&y<230){o[k]=200;o[k+1]=40;o[k+2]=40;}           // 牆上的紅色海報（干擾物）
         if(x>820&&x<930&&y>500&&y<640){o[k]=40;o[k+1]=150;o[k+2]=80;}}       // 綠色干擾物
@@ -559,6 +563,10 @@ const demo={canvas:document.createElement("canvas"),base:null,darts:[],truth:"",
   // 新的一鏢把靶上的第一支鏢打掉
   knock(){const old=this.darts.shift();this.throwDart();const nd=this.darts[this.darts.length-1];nd.x=old.x+8;nd.y=old.y+6;this.truth=scoreAt(nd.x,nd.y).label;
     this.flyer={x:old.x,y:old.y,t0:performance.now(),col:old.col};},
+  // 鏢上靶的震動：鏡頭晃一下，有時回到原位、有時停在稍微偏掉的位置
+  shake(){const C0=this.cam.C.slice(),k=()=>(Math.random()-.5)*2,stay=Math.random()<.5;let t=0;
+    for(const a of[8,-6,4,-2]){t+=90;setTimeout(()=>{this.cam.C=[C0[0]+a*k(),C0[1]+a*k(),C0[2]];this.base=null;},t);}
+    setTimeout(()=>{this.cam.C=stay?[C0[0]+k()*1.5,C0[1]+k()*1.5,C0[2]]:C0;this.base=null;},t+90);},
   // 手機被碰歪：鏡頭位置稍微改變
   bump(){const C=this.cam.C;this.cam.C=[C[0]+25,C[1]-20,C[2]];this.base=null;},
   render(){
@@ -990,7 +998,7 @@ function showRealign(kind){const el=$("realign");clearTimeout(realignT);if(!kind
   else{$("realignMsg").textContent="對不準靶，暫停偵測";$("realignSub").textContent="請讓整個靶入鏡、不要擋住。一直對不準時，按右上角 ⚙ →「重新校正靶面」";}}
 // 換上新的校正：舊畫面的每一點 → 靶面 → 新畫面，把空靶參考畫面和鏢的位置搬過去
 function applyRecal(Hn){
-  const oldHinv=cal.Hinv,oldH=cal.H,er=det.emptyRef,oldPH=det.PH;
+  const oldHinv=cal.Hinv,oldH=cal.H,er=det.emptyRef,oldPH=det.PH,oldRef=det.ref;
   const blobs=new Map();for(const b of det.turnBlobs)blobs.set(b,null);
   cal.setH(Hn);try{store.set("cal."+src.type,cal.Hinv);}catch(e){}
   if(!det.mask)return;
@@ -1005,7 +1013,14 @@ function applyRecal(Hn){
   for(const b of blobs.keys()){const nb=[];const seen=new Set();for(const i of b){const j=moveIdx(i);if(j>=0&&!seen.has(j)){seen.add(j);nb.push(j);}}blobs.set(b,nb);}
   det.turnBlobs=det.turnBlobs.map(b=>blobs.get(b)||b);
   for(const e of game.events){const b=BLOBS.get(e);if(b&&blobs.has(b))BLOBS.set(e,blobs.get(b));}
-  det.ref=cur;det.prev=cur;det.lastFull=null;det.pending=null;fast.build();
+  // 剛有一鏢上靶、同時鏡頭被震歪：把舊的參考畫面也搬過去，才不會把這一鏢當成背景吃掉
+  // 連續被震好幾次時，一律從「最初那張」參考畫面直接搬一次（不累積誤差），並用雙線性內插
+  if(oldRef&&det.state==="ready"&&game.st&&!game.st.finished){const S0=oldRef.src||{img:oldRef,Hinv:oldHinv,PH:oldPH},r=S0.img,nr=cur.slice();
+    for(const i of det.maskIdx){const[X,Y]=applyH(cal.H,(i%W+.5)/W,(((i/W)|0)+.5)/H);const[u,v]=applyH(S0.Hinv,X,Y);const fx=u*W-.5,fy=v*S0.PH-.5,x=Math.floor(fx),y=Math.floor(fy),ax=fx-x,ay=fy-y;
+      if(x>=0&&y>=0&&x<W-1&&y<S0.PH-1){const j=(y*W+x)*3;for(let c=0;c<3;c++)nr[i*3+c]=r[j+c]*(1-ax)*(1-ay)+r[j+3+c]*ax*(1-ay)+r[j+W*3+c]*(1-ax)*ay+r[j+W*3+3+c]*ax*ay;}}
+    nr.src=S0;det.ref=nr;det.tolRef=nr;}
+  else det.ref=cur;
+  det.prev=cur;det.lastFull=null;det.pending=null;fast.build();
 }
 // 觸控螢幕最容易碰歪手機：每次點完都檢查一次
 document.addEventListener("pointerdown",()=>{if(step==="game")recal.suspect=true;},true);
@@ -1063,8 +1078,18 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
   offset(a,b){let s=0,c=0;const I=this.maskIdx;for(let k=0;k<I.length;k+=3){const i=I[k]*3;s+=a[i]+a[i+1]+a[i+2]-b[i]-b[i+1]-b[i+2];c++;}return c?s/c/3:0;},
   px(a,b,i,off){i*=3;return Math.max(Math.abs(a[i]-b[i]-off),Math.abs(a[i+1]-b[i+1]-off),Math.abs(a[i+2]-b[i+2]-off));},
   // 跟空靶比較是否「恢復原樣」；重新校正搬過去的空靶畫面可能差一兩個像素，就容許附近的像素也算
-  pxE(a,i,off){const E=this.emptyRef;let m=this.px(a,E,i,off);if(!this.warped||m<=this.T*1.3)return m;const W=PW,n=E.length/3;
-    for(const j of[i-1,i+1,i-W,i+W,i-W-1,i-W+1,i+W-1,i+W+1]){if(j<0||j>=n)continue;const v=this.px(a,E,j,off);if(v<m)m=v;}return m;},
+  pxE(a,i,off){const E=this.emptyRef;const m=this.px(a,E,i,off);if(!this.warped||m<=this.T*1.3)return m;return Math.min(m,this.pxT(a,E,i,off));},
+  // 容許差一個像素的比較：只有跟參考畫面附近每一點都不同，才算有變化
+  countTol(a,b,off){let c=0;const I=this.maskIdx,T=this.T,W=PW,n=a.length/3;for(let k=0;k<I.length;k++){const i=I[k];if(this.px(a,b,i,off)<=T)continue;if(this.pxT(a,b,i,off)>T)c++;}return c;},
+  // 有變化的像素；參考畫面剛對齊過時，容許差一個像素
+  changed(a,b,off){const out=[],I=this.maskIdx,T=this.T,W=PW,n=a.length/3,tol=b===this.tolRef;
+    for(let k=0;k<I.length;k++){const i=I[k];if(this.px(a,b,i,off)<=T)continue;
+      if(tol){if(this.pxT(a,b,i,off)<=T)continue;}
+      out.push(i);}return out;},
+  // 跟參考畫面附近 3×3 的顏色範圍比：鏡頭偏了不到一個像素時，邊緣的混色仍在範圍內，不算變化；鏢是新顏色，會超出範圍
+  pxT(a,b,i,off){const W=PW,n=b.length/3;let m=0;for(let c=0;c<3;c++){const v=a[i*3+c]-off;let lo=1e9,hi=-1e9;
+      for(const j of[i,i-1,i+1,i-W,i+W,i-W-1,i-W+1,i+W-1,i+W+1]){if(j<0||j>=n)continue;const r=b[j*3+c];if(r<lo)lo=r;if(r>hi)hi=r;}
+      const d=v<lo?lo-v:v>hi?v-hi:0;if(d>m)m=d;}return m;},
   count(a,b,off){let c=0;const I=this.maskIdx,T=this.T;for(let k=0;k<I.length;k++){if(this.px(a,b,I[k],off)>T)c++;}return c;},
   // 前後兩張畫面差多少（動作量），順便估計鏡頭雜訊、決定「有變化」的門檻
   // 用中位數估雜訊（手或鏢只佔一小塊，不會影響）；整體亮度的閃動先扣掉；
@@ -1076,8 +1101,28 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
     this.noise=nz<this.noise*3?this.noise*.9+nz*.1:this.noise*.97+nz*.03;
     this.T=Math.max(11,Math.min(38,9+4*this.noise));this.prev=cur;
     const nM=I.length,now=performance.now();let still=motion<Math.max(5,nM*0.0008);
+    this.stillRun=still?(this.stillRun||0)+1:0;
     if(still)this.busySince=0;else{if(!this.busySince)this.busySince=now;if(now-this.busySince>1500&&motion<nM*0.015)still=true;}
     return{motion,still,nM,minA:Math.max(10,nM*0.0012),maxA:nM*0.22};},
+  // 震動後鏡頭位置偏了幾個像素：用整張靶的花紋找出平移量，把參考畫面、空靶畫面、鏢的位置和校正一起搬過去
+  register(cur){const R0=this.ref;if(!R0)return null;const W=PW,H=this.PH,I=this.maskIdx,S=[];
+    for(let k=0;k<I.length;k+=4){const i=I[k],x=i%W,y=(i/W)|0;if(x>8&&y>8&&x<W-9&&y<H-9)S.push(i);}if(S.length<200)return null;
+    const sad=(dx,dy)=>{let s=0,m=0;const o=dy*W+dx;for(const i of S)m+=cur[i*3+1]-R0[(i-o)*3+1];m/=S.length;for(const i of S)s+=Math.abs(cur[i*3+1]-R0[(i-o)*3+1]-m);return s/S.length;};
+    const s0=sad(0,0);let bx=0,by=0,bs=s0;for(let dy=-6;dy<=6;dy++)for(let dx=-6;dx<=6;dx++){if(!dx&&!dy)continue;const v=sad(dx,dy);if(v<bs){bs=v;bx=dx;by=dy;}}
+    // 再用前後左右的差異量抓出不到一個像素的偏移
+    const par=(a,b,c)=>{const d=a-2*b+c;return d>1e-6?Math.max(-.5,Math.min(.5,(a-c)/(2*d))):0;};
+    const fx=bx+par(sad(bx-1,by),bs,sad(bx+1,by)),fy=by+par(sad(bx,by-1),bs,sad(bx,by+1));
+    if(Math.hypot(fx,fy)<.25||bs>s0*.9)return null;return[fx,fy];},
+  applyShift([dx,dy],C){const W=PW,H=this.PH,n=W*H;
+    // 畫面只搬整數像素（不內插，避免變模糊）；剩下不到一個像素的誤差交給 3×3 範圍比對
+    const ix=Math.round(dx),iy=Math.round(dy),oo=iy*W+ix;
+    const sh=a=>{if(!a)return a;if(!oo)return a;const b=a.slice();for(let i=0;i<n;i++){const j=i-oo;if(j>=0&&j<n){b[i*3]=a[j*3];b[i*3+1]=a[j*3+1];b[i*3+2]=a[j*3+2];}}return b;};
+    this.ref=sh(this.ref);this.tolRef=this.ref;if(this.emptyRef){this.emptyRef=sh(this.emptyRef);this.warped=true;}
+    const o=Math.round(dy)*W+Math.round(dx),mv=b=>b.map(i=>i+o).filter(i=>i>=0&&i<n);
+    if(this===det){const map=new Map();this.turnBlobs=this.turnBlobs.map(b=>{const nb=mv(b);map.set(b,nb);return nb;});
+      for(const e of game.events){const b=BLOBS.get(e);if(b){const nb=map.get(b)||mv(b);BLOBS.set(e,nb);}}}
+    const T=[1,0,dx/W,0,1,dy/H,0,0,1];C.Hinv=mul3(T,C.Hinv);C.H=invH(C.Hinv);C.cam=camModel(C.Hinv);
+    if(C===cal){C.pts=CAL_TARGETS.map(p=>applyH(C.Hinv,p[0],p[1]));try{store.set("cal."+src.type,C.Hinv);}catch(e){}fast.build();}},
   arm(keepEmpty){ if(!this.mask) return; const cur=this.grab(); this.ref=cur; if(!keepEmpty||!this.emptyRef){this.emptyRef=cur.slice();this.turnBlobs=[];this.warped=false;if(this===det)cam2.arm();} this.state="ready"; this.stable=0; fast.consume(); },
   tick(){
     if(!this.mask||!src.ready()) return;
@@ -1089,7 +1134,8 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
     if(!still){this.peak=Math.max(this.peak,motion);this.moved=true;if(motion>nM*.25)recal.suspect=true;}
     else if(this.moved){this.lastPeak=this.peak;this.peak=0;this.moved=false;this.moveEnded=true;}
     // 手機有沒有被碰歪：剛有大動作、剛點過螢幕，或每 1.5 秒，在畫面靜止時檢查一次
-    if(still&&(recal.suspect||now-recal.last>1500||recal.state!=="ok")&&(recal.state==="ok"||now-recal.last>700)){
+    // 震動要完全停下來（連續幾張畫面都靜止）才檢查，不在晃到一半的畫面重新校正
+    if(still&&this.stillRun>=3&&(recal.suspect||now-recal.last>1500||recal.state!=="ok")&&(recal.state==="ok"||now-recal.last>700)){
       const H0=cal.Hinv;const ok=recal.check();
       if(!ok){setStatus(recal.state==="lost"?"對不準靶，暫停偵測":"重新對準中…","err");this.stable=0;return;}
       if(cal.Hinv!==H0)return; // 剛換了新的校正，下一張畫面再繼續
@@ -1098,7 +1144,7 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
     const lowMove=this.lastPeak<nM*.04;
     if(this.state==="ready"){
       if(!this.ref){this.arm(true);return;}
-      const off=this.offset(cur,this.ref),d=this.count(cur,this.ref,off);
+      const off=this.offset(cur,this.ref);let d=this.count(cur,this.ref,off);
       if(d<minA){this.stable=0;if(d<minA/3&&still){const r=this.ref;for(let i=0;i<r.length;i++)r[i]=r[i]*.92+cur[i]*.08;}
         // 靶附近剛有一閃即逝的小東西，靶上卻沒有多一支鏢：鏢碰到靶後彈開了
         if(still&&$("autoBounce").checked&&fast.fresh(now)&&game.st&&!game.st.finished&&game.st.turn.length<3){fast.consume();onBounce();return;}
@@ -1106,6 +1152,9 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
       if(!still){this.stable=0;setStatus("偵測到動作…","warn");return;}
       if(++this.stable<3) return;
       this.stable=0;
+      // 變化範圍很大或零星分散：多半是鏡頭被震得偏了一點。先把參考畫面對齊再判斷
+      if(d>maxA*.3||d>minA*25){const shf=this.register(cur);if(shf){this.applyShift(shf,cal);log("鏡頭被震動偏了一點，已自動對齊");d=this.count(cur,this.ref,this.offset(cur,this.ref));}
+        if(d>maxA*.3||d>minA*25){const dt=this.countTol(cur,this.ref,this.offset(cur,this.ref));if(dt<d*.6){this.tolRef=this.ref;this.warped=true;d=dt;}}}
       if(d>maxA){setStatus("畫面變化太大（有人擋住或鏡頭移動？）","err");recal.suspect=true;return;}
       fast.consume();
       // 已經插在靶上的鏢不見了（沒有手伸進來）：被後面的鏢打掉，或自己掉下來 → 那一鏢不算分
@@ -1114,9 +1163,11 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
         this.turnBlobs=this.turnBlobs.filter(b=>!fell.some(f=>f.blob===b));
         markFallen(fell);if(this.count(cur,this.ref,off)<minA){this.ref=cur;return;}}}
       // 變化的地方恢復成空靶的樣子：是有人在拔鏢，不是新的一鏢
-      if(!lowMove&&this.emptyRef&&game.st&&game.st.turn.length){const ch=[];const I=this.maskIdx;for(let k=0;k<I.length;k++)if(this.px(cur,this.ref,I[k],off)>this.T)ch.push(I[k]);
+      if(!lowMove&&this.emptyRef&&game.st&&game.st.turn.length){const ch=this.changed(cur,this.ref,off);
         if(this.isRemoval(cur,ch)){const before=this.ref;this.ref=cur;onTakeout(before,cur);return;}}
-      const tip=this.findTip(cur,this.ref,off);
+      let tip=this.findTip(cur,this.ref,off);
+      // 整片都有零星變化（鏡頭被震得偏了不到一個像素）：容許差一個像素再找一次
+      if(tip&&tip.noise&&this.dbg.why==="畫面晃動或光線變化"&&this.tolRef!==this.ref){this.tolRef=this.ref;this.warped=true;tip=this.findTip(cur,this.ref,off);}
       if(tip&&tip.noise){this.ref=cur;setStatus("忽略："+this.dbg.why,"warn");if(this.dbg.why==="畫面晃動或光線變化")recal.suspect=true;return;}
       if(!tip){if(this.dbg&&this.dbg.why==="變化範圍太大")setStatus("有東西擋在靶前","warn");else this.ref=cur;return;}
       this.ref=cur;
@@ -1175,18 +1226,22 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
   findTip(cur,ref,off,all){
     const W=PW,H=this.PH,n=W*H,bin=new Uint8Array(n),T=this.T,m=this.mask;
     let total=0;
+    const tol=ref===this.tolRef; // 參考畫面剛搬過位置：容許差一個像素
     for(let i=0;i<n;i++){ if(!m[i]||this.px(cur,ref,i,off)<=T) continue;
+      if(tol&&this.pxT(cur,ref,i,off)<=T)continue;
       // 陰影：三個顏色通道等比例變暗、色相不變，不是飛鏢本身
       if(this.isShadow(cur,ref,i))continue;
       bin[i]=1;total++; }
     const dil=new Uint8Array(n);
     for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(bin[i]||bin[i-1]||bin[i+1]||bin[i-W]||bin[i+W]||bin[i-W-1]||bin[i-W+1]||bin[i+W-1]||bin[i+W+1])dil[i]=1;}
-    const lab=new Int32Array(n);let best=null,L=0;const stack=[];this.comps=all?[]:null;
+    const lab=new Int32Array(n);let best=null,L=0,bigTotal=0;const stack=[];this.comps=all?[]:null;
     for(let s=0;s<n;s++){if(!dil[s]||lab[s])continue;L++;const px=[];stack.push(s);lab[s]=L;
       while(stack.length){const i=stack.pop();if(bin[i])px.push(i);const x=i%W,y=(i/W)|0;
         for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=W||yy>=H)continue;const j=yy*W+xx;if(dil[j]&&!lab[j]){lab[j]=L;stack.push(j);}}}
       if(all&&px.length)this.comps.push(px);
+      if(px.length>=(tol?6:1))bigTotal+=px.length;
       if(!best||px.length>best.length)best=px;}
+    if(tol)total=bigTotal; // 剛對齊過：零星幾個點的雜訊不算
     if(all)return null;
     this.blob=best;this.dbg={blob:best,tip:null,why:""};
     if(!best||best.length<8){this.dbg.why="變化太小";return null;}
@@ -1205,9 +1260,9 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
     const W=PW,H=this.PH,d=this.tipDir;if(!d)return tip;
     let ext=0;for(const i of blob){const e=-((i%W-tip[0]*W)*d[0]+(((i/W)|0)-tip[1]*H)*d[1]);if(e<ext)ext=e;} // 區塊沿著鏢身方向的長度（負值）
     const maxLen=Math.max(6,(this.tipLen||40)*1.15+ext); // 整支鏢在畫面上的長度扣掉已經看到的部分
-    const nx=-d[1],ny=d[0],T=this.T*.55;let x=tip[0]*W,y=tip[1]*H,miss=0,last=0;
+    const tl=ref===this.tolRef,nx=-d[1],ny=d[0],T=this.T*(tl?.35:.55);let x=tip[0]*W,y=tip[1]*H,miss=0,last=0;
     for(let k=1;k<=maxLen;k++){const px=x-d[0]*k,py=y-d[1]*k;let hit=false;
-      for(const w of[-1,0,1]){const xx=Math.round(px+nx*w),yy=Math.round(py+ny*w);if(xx<0||yy<0||xx>=W||yy>=H)continue;const i=yy*W+xx;if(this.mask[i]&&this.px(cur,ref,i,off)>T&&!this.isShadow(cur,ref,i)){hit=true;break;}}
+      for(const w of[-1,0,1]){const xx=Math.round(px+nx*w),yy=Math.round(py+ny*w);if(xx<0||yy<0||xx>=W||yy>=H)continue;const i=yy*W+xx;if(this.mask[i]&&(tl?this.pxT(cur,ref,i,off):this.px(cur,ref,i,off))>T&&!this.isShadow(cur,ref,i)){hit=true;break;}}
       if(hit){last=k;miss=0;}else if(++miss>3)break;}
     if(last<2)return tip;
     const nt=[(x-d[0]*last)/W,(y-d[1]*last)/H];const[bx,by]=applyH(cal.H,nt[0],nt[1]);if(Math.hypot(bx,by)>178)return tip;
@@ -1289,10 +1344,13 @@ const cam2={on:false,src:{type:null,el:null,vid:video2,crop:1,stream:null,zoom:1
       const off=d.offset(cur,d.ref),n=d.count(cur,d.ref,off);
       if(n<minA){d.stable=0;if(n<minA/3){const r=d.ref;for(let i=0;i<r.length;i++)r[i]=r[i]*.92+cur[i]*.08;}return null;}
       if(++d.stable<3)return null;d.stable=0;
-      if(n>maxA){d.ref=cur;return null;}
+      if(n>maxA*.3){const shf=d.register(cur);if(shf)d.applyShift(shf,cal);const nt=d.countTol(cur,d.ref,d.offset(cur,d.ref));if(nt<n*.6)d.tolRef=d.ref;if(nt>maxA){d.ref=cur;return null;}}
       // 變化的地方變回空靶的樣子：是拔鏢或掉鏢，不是新的一鏢
-      if(d.emptyRef){const ch=[];const I=d.maskIdx;for(let k=0;k<I.length;k++)if(d.px(cur,d.ref,I[k],off)>d.T)ch.push(I[k]);if(d.isRemoval(cur,ch)){d.ref=cur;return null;}}
-      const tip=d.findTip(cur,d.ref,off);d.ref=cur;
+      if(d.emptyRef){const ch=d.changed(cur,d.ref,d.offset(cur,d.ref));if(d.isRemoval(cur,ch)){d.ref=cur;return null;}}
+      {const shf=d.register(cur);if(shf)d.applyShift(shf,cal);}
+      const off2=d.offset(cur,d.ref);let tip=d.findTip(cur,d.ref,off2);
+      if(tip&&tip.noise&&d.tolRef!==d.ref){d.tolRef=d.ref;tip=d.findTip(cur,d.ref,off2);}
+      d.ref=cur;
       if(!tip||tip.noise)return null;
       return{p:applyH(cal.H,tip[0],tip[1]),ax:camFoot(cal.cam)};});
     if(found)fromCam2(found,now);
@@ -1441,7 +1499,7 @@ $("btnMenu").onclick=()=>{$("menuSpeak").checked=$("speak").checked;$("menu").hi
 function closeMenu(){$("menu").hidden=true;}
 $("btnMenuClose").onclick=closeMenu;$("menu").addEventListener("click",e=>{if(e.target.id==="menu")closeMenu();});
 $("menuSpeak").addEventListener("change",()=>{$("speak").checked=$("menuSpeak").checked;saveSettings();});
-$("btnThrow").onclick=()=>{demo.throwDart();if(!$("autoDetect").checked)$("demoTruth").textContent="實際落點 "+demo.truth;};
+$("btnThrow").onclick=()=>{demo.throwDart();if($("demoShake").checked)demo.shake();if(!$("autoDetect").checked)$("demoTruth").textContent="實際落點 "+demo.truth;};
 $("btnBounce").onclick=()=>{demo.bounce();$("demoTruth").textContent="實際：彈出脫靶";};
 $("btnKnock").onclick=()=>{if(!demo.darts.length)return toast("靶上要先有鏢");demo.knock();$("demoTruth").textContent="實際：打掉一鏢，新鏢 "+demo.truth;};
 $("btnBump").onclick=()=>{demo.bump();toast("模擬手機被碰歪");};
