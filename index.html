@@ -92,6 +92,15 @@ details summary{cursor:pointer;color:var(--muted);font-size:14px;min-height:32px
 .nums button,.mults button{font-family:var(--font-num);font-size:24px;font-weight:700;min-height:52px;padding:4px}
 .extra{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .extra button{min-height:52px}
+.camtag{position:absolute;right:8px;top:8px;background:rgba(0,0,0,.65);border-radius:99px;padding:2px 10px;font-size:12px;pointer-events:none}
+#view2{position:absolute;inset:0;width:100%;height:100%;display:block}
+body.two .main{grid-template-columns:1fr 1fr}
+body.two .viewwrap{aspect-ratio:4/3}
+body.two .panel{grid-column:1/-1}
+@media (min-width:900px) and (orientation:landscape){body.two:not(.game) .panel{grid-column:auto}}
+body.game.two .main{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+body.game.two .viewwrap{aspect-ratio:auto}
+@media (min-width:900px) and (orientation:landscape){body.two:not(.game) .main{grid-template-columns:1fr 1fr minmax(300px,.9fr)}}
 .zoombox{display:flex;flex-direction:column;gap:4px}
 .zoomrow{display:flex;align-items:center;gap:8px}.zoomrow b{font-family:var(--font-num);font-size:22px}
 .zoomrow input[type=range]{flex:1;accent-color:var(--warn);min-height:36px}
@@ -180,11 +189,27 @@ input.sw:checked{background:var(--green)} input.sw:checked::after{left:21px;back
       <canvas id="view"></canvas>
       <div class="status" id="status"></div>
       <div class="realign" id="realign" hidden><div><div class="spin" id="realignSpin"></div><b id="realignMsg"></b><small id="realignSub"></small></div></div>
+      <div class="camtag" id="camTag1" hidden></div>
+    </div>
+    <div class="viewwrap" id="viewwrap2" hidden>
+      <canvas id="view2"></canvas>
+      <div class="camtag" id="camTag2"></div>
     </div>
 
     <!-- 設定 -->
     <div class="panel" id="p-setup">
       <h2>鏡頭來源</h2>
+      <div class="row">
+        <label class="field"><span>使用裝置</span>
+          <select id="devMode">
+            <option value="phone">手機（單鏡頭）</option>
+            <option value="pc">電腦（可接 1～2 個鏡頭）</option>
+          </select>
+        </label>
+        <label class="field" id="nCamsField"><span>鏡頭數量</span>
+          <select id="nCams"><option value="1" selected>1 個</option><option value="2">2 個</option></select>
+        </label>
+      </div>
       <div class="row">
         <label class="field"><span>來源</span>
           <select id="srcType">
@@ -193,8 +218,17 @@ input.sw:checked{background:var(--green)} input.sw:checked::after{left:21px;back
             <option value="file">錄好的影片檔</option>
           </select>
         </label>
-        <label class="field" id="camPick"><span>鏡頭</span>
+        <label class="field" id="camPick"><span id="camPickLab">鏡頭</span>
           <select id="camSelect"><option value="">後鏡頭（預設）</option></select>
+        </label>
+        <label class="field pcOnly" id="pos1Field"><span>鏡頭 1 架設位置</span>
+          <select id="pos1"><option value="left">左側</option><option value="right">右側</option><option value="top">上方</option></select>
+        </label>
+        <label class="field pcOnly cam2Only" id="camPick2"><span>鏡頭 2</span>
+          <select id="camSelect2"><option value="">（請先按「開啟來源」，再選第二個鏡頭）</option></select>
+        </label>
+        <label class="field pcOnly cam2Only" id="pos2Field"><span>鏡頭 2 架設位置</span>
+          <select id="pos2"><option value="left">左側</option><option value="right" selected>右側</option><option value="top">上方</option></select>
         </label>
         <label class="field" id="demoAngleField"><span>示範靶拍攝角度</span>
           <select id="demoAngle">
@@ -206,7 +240,8 @@ input.sw:checked{background:var(--green)} input.sw:checked::after{left:21px;back
       </div>
       <input type="file" id="fileInput" accept="video/*" hidden>
       <div class="btns"><button class="primary" id="btnStart">開啟來源</button></div>
-      <label class="field"><span>鏢尖方向</span>
+      <p class="note pcOnly">高度和仰角、俯角會從畫面自動判斷，不用設定。兩個鏡頭請架在不同位置，彼此角度拉開 60 度以上效果最好。鏡頭請插在電腦不同的 USB 孔。</p>
+      <label class="field" id="camPosField"><span>鏢尖方向</span>
         <select id="camPos">
           <option value="auto">自動（依校正結果推算手機位置）</option>
           <option value="below">手機在靶的下方</option>
@@ -248,6 +283,7 @@ input.sw:checked{background:var(--green)} input.sw:checked::after{left:21px;back
       <h2>校正靶面</h2>
       <p class="note">把整個鏢靶放在畫面中央，紅綠色的雙倍圈要完整入鏡。網頁會自動找出靶的位置、大小和角度，斜拍也可以。</p>
       <div class="calmsg" id="calMsg">正在尋找鏢靶…</div>
+      <div class="calmsg" id="cal2Msg" hidden></div>
       <ul class="setupck" id="setupCheck" hidden></ul>
       <div class="zoombox" id="zoomBox" hidden>
         <div class="zoomrow"><span class="hint">鏡頭倍率</span><b id="zoomVal">1.0x</b><span class="hint" id="zoomHow"></span></div>
@@ -533,15 +569,20 @@ const demo={canvas:document.createElement("canvas"),base:null,darts:[],truth:"",
   }
 };
 
+// 電腦版雙鏡頭的示範：同一個模擬靶、另一個拍攝角度（共用靶上的鏢）
+const demo2=Object.assign(Object.create(demo),{canvas:document.createElement("canvas"),base:null,cam:null});
+for(const k of["darts","flyer","truth"])Object.defineProperty(demo2,k,{get(){return demo[k];},set(v){demo[k]=v;}});
+
 /* ========== 來源 ========== */
 const video=$("video");
-const src={type:null,el:null,stream:null,crop:1,zoom:1,
-  ready(){if(this.type==="demo")return true;return video.readyState>=2&&video.videoWidth>0;},
-  size(){if(this.type==="demo")return[demo.W,demo.H];const c=this.crop||1;return[Math.round(video.videoWidth/c),Math.round(video.videoHeight/c)];}
+const src={type:null,el:null,stream:null,crop:1,zoom:1,vid:video,
+  ready(){if(this.type==="demo")return true;const v=this.vid;return!!v&&v.readyState>=2&&v.videoWidth>0;},
+  size(){if(this.type==="demo")return[demo.W,demo.H];const c=this.crop||1,v=this.vid;return[Math.round(v.videoWidth/c),Math.round(v.videoHeight/c)];}
 };
 async function startSource(){
   const t=$("srcType").value; stopSource();
-  if(t==="demo"){demo.setAngle($("demoAngle").value);demo.render();src.type="demo";src.el=demo.canvas;afterSource();return;}
+  cam2.stop();
+  if(t==="demo"){demo.setAngle($("demoAngle").value);demo.render();src.type="demo";src.el=demo.canvas;if(pcTwo())await cam2.start();afterSource();return;}
   if(t==="file"){ $("fileInput").click(); return; }
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast("這個瀏覽器不能開鏡頭。請用 https 網址開啟本頁，或改用示範模擬靶。",5000);return;}
   try{
@@ -553,11 +594,15 @@ async function startSource(){
     src.stream=s;src.constraints=c;video.srcObject=s;await video.play().catch(()=>{});
     src.type="camera";src.el=video;await listCams(c.video.deviceId?c.video.deviceId.exact:"");
     await applyZoomNow(src.zoomWant||saved.zoom||1);src.zoomWant=null;
-    setupZoomUI();saveSettings();afterSource();
+    setupZoomUI();saveSettings();if(pcTwo())await cam2.start();afterSource();
   }catch(e){toast("沒辦法開鏡頭："+(e.name==="NotAllowedError"?"鏡頭權限被拒絕，請到瀏覽器設定允許。":e.message),5000);}
 }
 let camPicked=false;$("camSelect").addEventListener("change",()=>{camPicked=true;saveSettings();});
-async function listCams(cur){try{const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="videoinput");const sel=$("camSelect");sel.innerHTML='<option value="">後鏡頭（預設）</option>';ds.forEach((d,i)=>{const o=document.createElement("option");o.value=d.deviceId;o.textContent=d.label||("鏡頭 "+(i+1));sel.appendChild(o);});sel.value=cur||"";if(sel.value!==(cur||""))sel.value="";src.cams=ds;}catch(e){}}
+async function listCams(cur){try{const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="videoinput");const sel=$("camSelect");sel.innerHTML='<option value="">後鏡頭（預設）</option>';ds.forEach((d,i)=>{const o=document.createElement("option");o.value=d.deviceId;o.textContent=d.label||("鏡頭 "+(i+1));sel.appendChild(o);});sel.value=cur||"";if(sel.value!==(cur||""))sel.value="";src.cams=ds;fillCam2(ds);}catch(e){}}
+function fillCam2(ds){const s2=$("camSelect2"),keep=s2.value||(store.get("settings",{})||{}).camId2||"";s2.innerHTML="";
+  ds.forEach((d,i)=>{const o=document.createElement("option");o.value=d.deviceId;o.textContent=d.label||("鏡頭 "+(i+1));s2.appendChild(o);});
+  if(!ds.length){s2.innerHTML='<option value="">（找不到第二個鏡頭）</option>';return;}
+  s2.value=keep;if(s2.value!==keep||keep===curCamId()){const other=ds.find(d=>d.deviceId!==curCamId());s2.value=other?other.deviceId:ds[0].deviceId;}}
 /* ---------- 鏡頭倍率（0.5x 超廣角）：手機離靶很近也能拍到整個靶 ---------- */
 const ULTRA=/ultra\s*wide|超廣角|超广角|0\.5/i,FRONTCAM=/front|前置|前鏡頭|user|facetime/i;
 function zoomCaps(){const tr=src.stream&&src.stream.getVideoTracks()[0];if(!tr||!tr.getCapabilities)return null;try{const c=tr.getCapabilities();return c.zoom&&c.zoom.max>c.zoom.min?c.zoom:null;}catch(e){return null;}}
@@ -615,7 +660,7 @@ function afterSource(){
   det.reset();cal.H=null;cal.Hinv=null;cal.pts=[];cal.ok=false;recal.q0=0;recal.state="ok";
   try{navigator.wakeLock&&navigator.wakeLock.request("screen").catch(()=>{});}catch(e){}
   setStep("cal");
-  waitReady(()=>runAuto(true));
+  waitReady(()=>{runAuto(true);if(cam2.on)setTimeout(()=>cam2.calibrate(),300);});
 }
 function waitReady(fn,n=0){if(src.ready()){fn();return;}if(n<100)setTimeout(()=>waitReady(fn,n+1),100);}
 
@@ -748,7 +793,7 @@ function runAuto(silent){
     let cut=false;for(let a=0;a<360;a+=10){const[u,v]=applyH(res.H,...bpt(a,180));if(u<.01||u>.99||v<.01||v>.99)cut=true;}
     const wide=zoomOptions().find(o=>o.dir<0);
     if(cut){m.className="calmsg err";m.textContent="找到鏢靶了，但靶的邊緣超出畫面，靠邊的鏢會判不準。"+(wide?"請把下方的"+wide.label+"調，或把手機往後移":"請把手機往後移")+"，讓整個靶（含外圈數字）都在畫面內，再按「重新自動校正」。";}
-    else{m.className="calmsg ok";m.textContent="已找到鏢靶（吻合度 "+Math.round(res.q*100)+"%）。確認黃色格線對齊後按「完成」。";}
+    else{const pw=pcMode()?posWarn(cal.cam,$("pos1").value):"";m.className="calmsg "+(pw?"err":"ok");m.textContent=(pcMode()?"鏡頭 1（"+POSNAME[$("pos1").value]+"）：":"")+"已找到鏢靶（吻合度 "+Math.round(res.q*100)+"%）。"+(pw||"確認黃色格線對齊後按「完成」。");}
     renderSetupCheck(res.H,cut);}
   else{const m=$("calMsg");m.className="calmsg err";m.textContent=res.msg;if(!silent)toast(res.msg,3500);$("setupCheck").hidden=true;}
   return res;
@@ -760,12 +805,13 @@ function setupAdvice(Hn,cut){
   const d=Math.hypot(x,y,z),tilt=Math.acos(Math.min(1,z/d))/D2R,elev=Math.atan2(-y,Math.hypot(x,z))/D2R;
   const h=Math.abs(x)>z*.18?(x<0?"左":"右"):"",v=Math.abs(y)>z*.18?(y<0?"上":"下"):"";
   const where=!h&&!v?"正前方":!h?"前"+v+"方":h+(v||"前")+"方";
-  out.push({k:"info",t:"手機位置",m:"在靶的"+where+"，偏離正面約 "+Math.round(tilt)+" 度，離靶心約 "+Math.round(d/10)+" 公分（估計值）。"});
+  out.push({k:"info",t:pcMode()?"鏡頭 1 位置":"手機位置",m:"在靶的"+where+"，偏離正面約 "+Math.round(tilt)+" 度，離靶心約 "+Math.round(d/10)+" 公分（估計值）。"});
   if(tilt<20)out.push({k:"warn",t:"角度",m:"鏡頭幾乎正對靶面，鏢身容易擋住鏢尖，前後重疊的鏢也看不到。建議把手機移到靶的左側或右側，偏離正面 35～55 度。"});
   else if(tilt<32)out.push({k:"warn",t:"角度",m:"可以用，但再往側邊移一點（偏離正面 35～55 度）會更準。"});
   else if(tilt<=62)out.push({k:"ok",t:"角度",m:"很好，這個斜度最容易看清楚鏢尖。"});
   else out.push({k:"warn",t:"角度",m:"太斜了，靶的遠側會被壓扁，分界線不好判斷。請往正面移一點（偏離正面 35～55 度）。"});
-  if(elev>40)out.push({k:"warn",t:"高度",m:"手機比靶高很多、往下拍。建議放低到接近靶心的高度。"});
+  if(pcMode()&&$("pos1").value==="top"){}
+  else if(elev>40)out.push({k:"warn",t:"高度",m:"手機比靶高很多、往下拍。建議放低到接近靶心的高度。"});
   else if(elev<-40)out.push({k:"warn",t:"高度",m:"手機比靶低很多、往上拍。建議抬高到接近靶心的高度。"});
   else out.push({k:"ok",t:"高度",m:"接近靶心高度，很好。"});
   // 靶在畫面裡的大小
@@ -774,12 +820,13 @@ function setupAdvice(Hn,cut){
   if(cut){const w=zoomOptions().find(o=>o.dir<0);out.push({k:"warn",t:"大小",m:"靶超出畫面了。"+(w?"把下方的"+w.label+"調，或把手機往後移。":"把手機往後移一點。")});}
   else if(fill<.4){const w=zoomOptions().find(o=>o.dir>0);out.push({k:"warn",t:"大小",m:"靶在畫面裡太小，細的分區會判不準。"+(w?"把下方的"+w.label+"調，或把手機靠近一點。":"把手機靠近一點。")});}
   else out.push({k:"ok",t:"大小",m:"整個靶都在畫面內，大小剛好。"});
+  if(pcMode())out.forEach(o=>o.m=o.m.replace(/手機/g,"鏡頭"));
   return out;
 }
 function renderSetupCheck(Hn,cut){const ul=$("setupCheck");ul.innerHTML="";const list=setupAdvice(Hn,cut);ul.hidden=!list.length;
   for(const a of list){const li=document.createElement("li");li.className=a.k;const b=document.createElement("b");b.textContent=(a.k==="ok"?"✓ ":a.k==="warn"?"⚠ ":"")+a.t;li.append(b,document.createTextNode(a.m));ul.appendChild(li);}}
 // 校正頁面沒有找到靶時，每秒自動再試一次
-setInterval(()=>{if(step==="cal"&&!cal.ok&&!cal.manual&&src.type)runAuto(true);},1200);
+setInterval(()=>{if(step==="cal"&&!cal.ok&&!cal.manual&&src.type)runAuto(true);if(step==="cal"&&cam2.on&&!cam2.cal.ok)cam2.calibrate();},1200);
 
 /* ========== 校正資料 ========== */
 const cal={pts:[],H:null,Hinv:null,ok:false,manual:false,cam:null,
@@ -811,8 +858,8 @@ function camModel(Hn){
   const side=C[2]>0?1:-1;
   return{f,pose:{x:C[0],y:C[1],z:Math.abs(C[2])},project(X,Y,Z){const z=Z*side;const p=[r1[0]*X+r2[0]*Y+r3[0]*z+t[0],r1[1]*X+r2[1]*Y+r3[1]*z+t[1],r1[2]*X+r2[2]*Y+r3[2]*z+t[2]];return[(f*p[0]/p[2]+W/2)/W,(f*p[1]/p[2]+Hh/2)/Hh];}};
 }
-$("btnAuto").onclick=()=>{cal.manual=false;$("manualNote").hidden=true;cal.ok=false;$("calMsg").textContent="正在尋找鏢靶…";$("calMsg").className="calmsg";runAuto(false);};
-$("btnCalDone").onclick=()=>{store.set("cal."+src.type,cal.Hinv);recal.baseline();if(!game.cfg)startGame();setStep("game");};
+$("btnAuto").onclick=()=>{if(cam2.on){cam2.cal.ok=false;cam2.calibrate();}cal.manual=false;$("manualNote").hidden=true;cal.ok=false;$("calMsg").textContent="正在尋找鏢靶…";$("calMsg").className="calmsg";runAuto(false);};
+$("btnCalDone").onclick=()=>{if(cam2.on&&!cam2.cal.ok)toast("鏡頭 2 還沒找到靶，先只用鏡頭 1 偵測",3500);store.set("cal."+src.type,cal.Hinv);recal.baseline();if(!game.cfg)startGame();setStep("game");};
 $("btnManualCal").onclick=()=>{cal.manual=true;cal.ok=false;cal.pts=[];cal.H=cal.Hinv=null;$("btnCalDone").disabled=true;$("manualNote").hidden=false;const m=$("calMsg");m.className="calmsg";m.textContent="手動模式：請依序點 20、6、3、11 的雙倍外緣。";};
 document.querySelectorAll("[data-n]").forEach(b=>b.addEventListener("click",()=>nudge(b.dataset.n)));
 function nudge(kind){
@@ -916,7 +963,7 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
     this.ctx=this.canvas.getContext("2d",{willReadFrequently:true});
     const m=new Uint8Array(PW*this.PH),idx=[];
     for(let y=0;y<this.PH;y++)for(let x=0;x<PW;x++){const[X,Y]=applyH(cal.H,(x+.5)/PW,(y+.5)/this.PH);if(Math.hypot(X,Y)<200){m[y*PW+x]=1;idx.push(y*PW+x);}}
-    this.mask=m;this.maskIdx=Int32Array.from(idx);this.ref=this.emptyRef=this.prev=null;fast.build();
+    this.mask=m;this.maskIdx=Int32Array.from(idx);this.ref=this.emptyRef=this.prev=null;if(this===det)fast.build();
   },
   grab(){
     const g=this.ctx;g.drawImage(src.el,0,0,PW,this.PH);const d=g.getImageData(0,0,PW,this.PH).data;const n=PW*this.PH;
@@ -928,7 +975,7 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
   pxE(a,i,off){const E=this.emptyRef;let m=this.px(a,E,i,off);if(!this.warped||m<=this.T*1.3)return m;const W=PW,n=E.length/3;
     for(const j of[i-1,i+1,i-W,i+W,i-W-1,i-W+1,i+W-1,i+W+1]){if(j<0||j>=n)continue;const v=this.px(a,E,j,off);if(v<m)m=v;}return m;},
   count(a,b,off){let c=0;const I=this.maskIdx,T=this.T;for(let k=0;k<I.length;k++){if(this.px(a,b,I[k],off)>T)c++;}return c;},
-  arm(keepEmpty){ if(!this.mask) return; const cur=this.grab(); this.ref=cur; if(!keepEmpty||!this.emptyRef){this.emptyRef=cur.slice();this.turnBlobs=[];this.warped=false;} this.state="ready"; this.stable=0; fast.consume(); },
+  arm(keepEmpty){ if(!this.mask) return; const cur=this.grab(); this.ref=cur; if(!keepEmpty||!this.emptyRef){this.emptyRef=cur.slice();this.turnBlobs=[];this.warped=false;if(this===det)cam2.arm();} this.state="ready"; this.stable=0; fast.consume(); },
   tick(){
     if(!this.mask||!src.ready()) return;
     const cur=this.grab();
@@ -980,7 +1027,7 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
       setStatus("等待拔鏢…","warn");
       if(!still){this.clearTicks=0;this.clearStill=0;this.revealLock=false;return;}
       // 三鏢都丟完、還沒拔鏢時，有一支自己掉下來（沒有手伸進來）
-      if(this.moveEnded){this.moveEnded=false;if(lowMove){const fell=this.fallenCheck(cur);if(fell.length&&fell.length<this.turnBlobs.length){markFallen(fell);this.turnBlobs=this.turnBlobs.filter(b=>!fell.some(f=>f.blob===b));return;}}}
+      if(this.moveEnded){this.moveEnded=false;if(lowMove){const fell=this.fallenCheck(cur);const live=shownEventIdx().filter(i=>{const e=game.events[i];return BLOBS.has(e)&&!e.fell;}).length;if(fell.length&&fell.length<live){markFallen(fell);this.turnBlobs=this.turnBlobs.filter(b=>!fell.some(f=>f.blob===b));return;}}}
       // 拔掉前面的鏢後，原本被擋住的鏢露出來了：補算進上一回合
       if(++this.clearStill>=3&&this.lastFull&&!this.revealLock&&(this.checkRevealed(cur)||this.pending))return;
       const off=this.offset(cur,this.emptyRef);
@@ -1055,7 +1102,7 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
   tipOf(best){
     const W=PW,H=this.PH;
     // 鏢尖方向：飛鏢在畫面上往 dir 方向伸出，鏢尖在相反那一端
-    const pos=$("camPos").value;let dir;
+    const pos=cal.pos||$("camPos").value;let dir;
     if(pos==="auto"&&cal.cam){let mx=0,my=0;for(const i of best){mx+=i%W;my+=(i/W)|0;}mx/=best.length;my/=best.length;
       const[bx,by]=applyH(cal.H,mx/W,my/H);const p0=cal.cam.project(bx,by,0),p1=cal.cam.project(bx,by,60);dir=[(p1[0]-p0[0])*W,(p1[1]-p0[1])*H];const l=Math.hypot(...dir)||1;dir=[dir[0]/l,dir[1]/l];}
     else dir={below:[0,-1],above:[0,1],left:[1,0],right:[-1,0],auto:[0,-1]}[pos];
@@ -1072,7 +1119,110 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
 function setStatus(text,kind){if(det.lastStatus===text+kind)return;det.lastStatus=text+kind;renderStatus(text,kind);}
 function renderStatus(text,kind){const el=$("status");el.innerHTML="";const add=(t,k)=>{const s=document.createElement("span");s.className="pill "+(k||"");s.textContent=t;el.appendChild(s);};
   if(text)add(text,kind);if(src.type==="demo")add("示範模式");if(!$("autoDetect").checked&&game.cfg&&step==="game")add("自動偵測已關閉","warn");}
-setInterval(()=>{try{if(src.type==="demo")demo.render();if($("autoDetect").checked&&step==="game")det.tick();}catch(e){console.error(e);}},120);
+setInterval(()=>{try{if(src.type==="demo")demo.render();if(cam2.on&&cam2.src.type==="demo")demo2.render();if($("autoDetect").checked&&step==="game"){det.tick();cam2.tick();}}catch(e){console.error(e);}},120);
+
+/* ========== 電腦版：第二個鏡頭 ========== */
+// 做法：第二個鏡頭有自己的影像、校正和偵測狀態；要用到共用的校正、偵測程式時，暫時把它換成「目前的鏡頭」。
+// 比賽流程（換人、拔鏢、掉鏢、彈出脫靶）仍由鏡頭 1 負責；鏡頭 2 負責「補看」：
+// 兩個鏡頭都看到同一鏢 → 取兩邊落點的平均；只有鏡頭 2 看到（鏡頭 1 被擋住）→ 用鏡頭 2 的結果。
+const pcMode=()=>$("devMode").value==="pc";
+const pcTwo=()=>pcMode()&&$("nCams").value==="2";
+const POSNAME={left:"左側",right:"右側",top:"上方"};
+const video2=document.createElement("video");video2.playsInline=true;video2.muted=true;video2.autoplay=true;
+const cam2={on:false,src:{type:null,el:null,vid:video2,crop:1,stream:null,zoom:1,how:""},cal:{H:null,Hinv:null,cam:null,ok:false,pts:[],manual:false,pos:"auto"},
+  det:null,q0:0,lastCheck:0,wait:[],lastAdd:[],
+  mkDet(){this.det=Object.assign(Object.create(det),{canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,maskIdx:null,ref:null,emptyRef:null,prev:null,state:"ready",stable:0,T:16,noise:2,blob:null,dbg:null,comps:null,turnBlobs:[],warped:false});},
+  // 把共用的 src、cal 暫時換成鏡頭 2 的
+  use(fn){const S=["type","el","vid","crop","stream","zoom","how"],C=["H","Hinv","cam","ok","pts","manual","pos"],s0={},c0={};
+    S.forEach(k=>{s0[k]=src[k];src[k]=this.src[k];});C.forEach(k=>{c0[k]=cal[k];cal[k]=this.cal[k];});
+    try{return fn();}finally{S.forEach(k=>{this.src[k]=src[k];src[k]=s0[k];});C.forEach(k=>{this.cal[k]=cal[k];cal[k]=c0[k];});}},
+  async start(){
+    this.mkDet();this.cal.H=this.cal.Hinv=this.cal.cam=null;this.cal.ok=false;this.wait=[];this.lastAdd=[];
+    if(src.type==="demo"){demo2.setAngle(demo2Angle());demo2.render();this.src.type="demo";this.src.el=demo2.canvas;this.on=true;layoutCams();return true;}
+    const id=$("camSelect2").value;
+    if(!id||id===curCamId()){toast("請在「設定」選一個跟鏡頭 1 不同的鏡頭 2",4000);this.on=false;layoutCams();return false;}
+    try{const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{deviceId:{exact:id},width:{ideal:1280},height:{ideal:720}}});
+      this.src.stream=s;video2.srcObject=s;await video2.play().catch(()=>{});this.src.type="camera";this.src.el=video2;this.on=true;saveSettings();}
+    catch(e){toast("鏡頭 2 開不起來："+e.message+"。兩個鏡頭請插在不同的 USB 孔",5000);this.on=false;}
+    layoutCams();return this.on;},
+  stop(){if(this.src.stream){this.src.stream.getTracks().forEach(t=>t.stop());this.src.stream=null;}this.src.type=null;this.src.el=null;this.on=false;this.cal.ok=false;this.cal.H=this.cal.Hinv=null;layoutCams();},
+  calibrate(){if(!this.on)return;const m=$("cal2Msg");m.hidden=false;
+    const r=this.use(()=>{if(!src.ready())return null;let res;try{res=auto.run();}catch(e){res={ok:false,msg:e.message};}
+      if(res.ok){cal.Hinv=res.H;cal.H=invH(res.H);cal.cam=camModel(res.H);cal.ok=true;cal.pos="auto";this.det.buildMask();
+        try{const{cls,W,H}=auto.classify();this.q0=auto.quality(mul3([W,0,0,0,H,0,0,0,1],cal.Hinv),sampleFn(atFn(cls,W,H)),EXPECT);}catch(e){this.q0=0;}}
+      return res;});
+    if(!r){m.className="calmsg";m.textContent="鏡頭 2：載入中…";return;}
+    if(r.ok){const warn=posWarn(this.cal.cam,$("pos2").value);m.className="calmsg "+(warn?"err":"ok");m.textContent="鏡頭 2（"+POSNAME[$("pos2").value]+"）：已找到鏢靶（吻合度 "+Math.round(r.q*100)+"%）。"+warn;}
+    else{m.className="calmsg err";m.textContent="鏡頭 2：還沒找到靶。"+r.msg;}},
+  arm(){this.wait=[];if(!this.on||!this.det||!this.cal.ok)return;this.use(()=>{const d=this.det;if(!d.mask||!src.ready())return;const cur=d.grab();d.ref=cur;d.emptyRef=cur.slice();d.prev=cur;d.stable=0;});},
+  tick(){
+    if(!this.on||!this.cal.ok||!this.det||!game.st||game.st.finished)return;
+    const now=performance.now();
+    const found=this.use(()=>{const d=this.det;if(!d.mask||!src.ready())return null;const cur=d.grab();
+      if(!d.prev){d.prev=cur;d.ref=cur;if(!d.emptyRef)d.emptyRef=cur.slice();return null;}
+      const motion=d.count(cur,d.prev,0);
+      {let s=0,c=0;const I=d.maskIdx;for(let k=0;k<I.length;k+=7){s+=Math.abs(cur[I[k]*3+1]-d.prev[I[k]*3+1]);c++;}const nz=c?s/c:2;if(nz<d.noise*3)d.noise=d.noise*.9+nz*.1;d.T=Math.max(11,Math.min(38,9+4*d.noise));}
+      d.prev=cur;const nM=d.maskIdx.length,minA=Math.max(10,nM*0.0012),maxA=nM*0.22,still=motion<Math.max(5,nM*0.0008);
+      if(!still){d.stable=0;return null;}
+      // 每 2 秒檢查一次鏡頭 2 有沒有被碰歪
+      if(now-this.lastCheck>2000&&this.q0>=.5){this.lastCheck=now;const{cls,W,H}=auto.classify();const at=atFn(cls,W,H),sample=sampleFn(at);const Hb=mul3([W,0,0,0,H,0,0,0,1],cal.Hinv);
+        if(auto.quality(Hb,sample,EXPECT)<this.q0-.08){const H2=auto.optimize(Hb,at,EXPECT);const q2=H2?auto.quality(H2,sample,EXPECT):0;
+          if(q2>=Math.max(.55,this.q0-.1)){cal.Hinv=mul3([1/W,0,0,0,1/H,0,0,0,1],H2);cal.H=invH(cal.Hinv);cal.cam=camModel(cal.Hinv);d.buildMask();const c2=d.grab();d.ref=c2;d.prev=c2;d.emptyRef=c2.slice();this.q0=q2;log("鏡頭 2 移動了，已自動重新校正");}
+          return null;}}
+      // 第三鏢丟完鏡頭 1 就會進入「等待拔鏢」，鏡頭 2 這時還要能補看最後一鏢
+      if(det.state!=="ready"&&now-(game.lastDartT||0)>2500){d.ref=cur;d.stable=0;return null;}
+      const off=d.offset(cur,d.ref),n=d.count(cur,d.ref,off);
+      if(n<minA){d.stable=0;if(n<minA/3){const r=d.ref;for(let i=0;i<r.length;i++)r[i]=r[i]*.92+cur[i]*.08;}return null;}
+      if(++d.stable<3)return null;d.stable=0;
+      if(n>maxA){d.ref=cur;return null;}
+      // 變化的地方變回空靶的樣子：是拔鏢或掉鏢，不是新的一鏢
+      if(d.emptyRef){const ch=[];const I=d.maskIdx;for(let k=0;k<I.length;k++)if(d.px(cur,d.ref,I[k],off)>d.T)ch.push(I[k]);if(d.isRemoval(cur,ch)){d.ref=cur;return null;}}
+      const tip=d.findTip(cur,d.ref,off);d.ref=cur;
+      if(!tip||tip.noise)return null;
+      return{p:applyH(cal.H,tip[0],tip[1]),ax:camFoot(cal.cam)};});
+    if(found)fromCam2(found,now);
+    // 只有鏡頭 2 看到、鏡頭 1 一直沒看到（多半是被擋住）：用鏡頭 2 的結果
+    for(const w of this.wait.slice()){if(now-w.t<1300)continue;this.wait.splice(this.wait.indexOf(w),1);
+      if(det.state!=="ready"||!game.st||game.st.finished||game.st.turn.length>=3)continue;
+      const sc=scoreAt(w.q.p[0],w.q.p[1]);log("鏡頭 2 補抓：鏡頭 1 沒看到這一鏢");addDart({x:w.q.p[0],y:w.q.p[1],...sc,auto:true,cams:"2",q2:w.q});fast.consume();
+      this.lastAdd.push({ev:game.events[game.events.length-1],t:now});}
+  }
+};
+const FUSE_MM=60; // 兩個鏡頭看到的位置相差在 6 公分內，就當成同一鏢
+// 合併兩個鏡頭的落點：每個鏡頭最容易判錯的是「朝鏡頭方向」的前後位置（鏢身擋住鏢尖），左右位置比較準。
+// 所以每個鏡頭只在它準的方向上給比較大的權重，兩個鏡頭從不同角度互相補足。
+function fusePts(a,b){const M=[[0,0],[0,0]],v=[0,0];
+  for(const q of[a,b]){let dx=q.ax?q.ax[0]-q.p[0]:1,dy=q.ax?q.ax[1]-q.p[1]:0;const l=Math.hypot(dx,dy)||1;const n=[-dy/l,dx/l],e=.2;
+    const W=[[n[0]*n[0]+e,n[0]*n[1]],[n[0]*n[1],n[1]*n[1]+e]];
+    for(let i=0;i<2;i++){for(let j=0;j<2;j++)M[i][j]+=W[i][j];v[i]+=W[i][0]*q.p[0]+W[i][1]*q.p[1];}}
+  const det=M[0][0]*M[1][1]-M[0][1]*M[1][0];if(Math.abs(det)<1e-9)return[(a.p[0]+b.p[0])/2,(a.p[1]+b.p[1])/2];
+  return[(M[1][1]*v[0]-M[0][1]*v[1])/det,(-M[1][0]*v[0]+M[0][0]*v[1])/det];}
+const camFoot=c=>c&&c.pose?[c.pose.x,c.pose.y]:null;
+// 鏡頭 2 看到一鏢：鏡頭 1 剛好也記了一鏢在附近 → 合併；否則先等一下看鏡頭 1 會不會看到
+function fromCam2(q,now){
+  const idx=shownEventIdx();
+  for(let k=idx.length-1;k>=0;k--){const ev=game.events[idx[k]];if(!ev.auto||ev.fixed||ev.fell||ev.cams!=="1"||ev.x>900)continue;
+    if(now-(ev.t1||0)<3000&&Math.hypot(ev.x-q.p[0],ev.y-q.p[1])<FUSE_MM){fuseInto(ev,{p:[ev.x,ev.y],ax:ev.ax},q);return;}}
+  cam2.wait.push({q,t:now});
+}
+function fuseInto(ev,q1,q2){ev.q2=q2;const[x,y]=fusePts(q1,q2);const before=ev.label;const wasEnded=game.st.turnEnded;
+  Object.assign(ev,{x,y,...scoreAt(x,y),cams:"1+2"});recompute();if(ev.label!==before)log("兩個鏡頭合併："+before+" → "+ev.label);
+  if(game.st.turnEnded&&!wasEnded)afterChange(game.st.cur);}
+// 鏡頭 1 看到一鏢時，先看鏡頭 2 是否已經看到同一鏢
+function fuseCam1(x,y){const now=performance.now(),ax=camFoot(cal.cam);if(!cam2.on)return{x,y,cams:"1"};
+  const w=cam2.wait.find(w=>now-w.t<3000&&Math.hypot(w.q.p[0]-x,w.q.p[1]-y)<FUSE_MM);
+  if(w){cam2.wait.splice(cam2.wait.indexOf(w),1);const[fx,fy]=fusePts({p:[x,y],ax},w.q);return{x:fx,y:fy,cams:"1+2",ax,p1:[x,y],q2:w.q};}
+  // 鏡頭 2 已經先補抓了這一鏢：不要重複記
+  const a=cam2.lastAdd.find(a=>now-a.t<4000&&a.ev&&!a.ev.fixed&&Math.hypot(a.ev.x-x,a.ev.y-y)<FUSE_MM);
+  if(a){cam2.lastAdd.splice(cam2.lastAdd.indexOf(a),1);return{merge:a.ev,q1:{p:[x,y],ax}};}
+  return{x,y,cams:"1",ax};}
+// 架設位置檢查：校正推算出來的鏡頭位置，跟選的不一樣時提醒
+function posWarn(cm,pos){if(!cm||!cm.pose)return"";const{x,y,z}=cm.pose;const side=Math.abs(x)>Math.abs(y)?(x<0?"left":"right"):(y<0?"top":"bottom");
+  if(Math.hypot(x,y)<z*.25)return"（鏡頭幾乎正對靶，建議往"+POSNAME[pos]+"移，斜著拍比較準）";
+  return side===pos?"":"（畫面看起來鏡頭在靶的"+(POSNAME[side]||"下方")+"，跟設定的「"+POSNAME[pos]+"」不同，請確認）";}
+const demo2Angle=()=>{const a=$("demoAngle").value;return a==="right"?"side":a==="side"?"right":"side";};
+function layoutCams(){document.body.classList.toggle("two",cam2.on);$("viewwrap2").hidden=!cam2.on;$("cal2Msg").hidden=!cam2.on;
+  const pc=pcMode();$("camTag1").hidden=!pc;$("camTag1").textContent="鏡頭 1・"+POSNAME[$("pos1").value];$("camTag2").textContent="鏡頭 2・"+POSNAME[$("pos2").value];}
 
 /* ========== 比賽 ========== */
 const game={cfg:null,events:[],st:null,showingPrev:false};
@@ -1080,12 +1230,14 @@ function startGame(){game.cfg=newGameConfig();game.events=[];recompute();det.sta
 function modeName(c){return c.is01?c.type+(c.doubleOut?"（雙倍出局）":"")+(c.doubleIn?"（雙倍進場）":""):c.type==="cricket"?"Cricket":"Count Up";}
 function onDetected([u,v],blob){
   if(!game.st||game.st.finished||det.state!=="ready") return;
-  const[x,y]=applyH(cal.H,u,v);const s=scoreAt(x,y);
-  addDart({x,y,...s,auto:true},blob);
+  let[x,y]=applyH(cal.H,u,v);const f=fuseCam1(x,y);
+  if(f.merge){const ev=f.merge;BLOBS.set(ev,blob);fuseInto(ev,f.q1,ev.q2||{p:[ev.x,ev.y]});return;}
+  x=f.x;y=f.y;const s=scoreAt(x,y);
+  addDart({x,y,...s,auto:true,cams:f.cams,t1:performance.now(),ax:f.ax,p1:f.p1||[x,y],q2:f.q2},blob);
   if(src.type==="demo") $("demoTruth").textContent="實際落點 "+demo.truth+"，偵測 "+s.label+(demo.truth===s.label?" ✓":" ✗");
 }
 function addDart(d,blob){
-  const before=game.st; const ev={t:"dart",...d}; game.events.push(ev); if(blob)BLOBS.set(ev,blob); recompute();
+  const before=game.st; const ev={t:"dart",...d}; game.events.push(ev); game.lastDartT=performance.now(); if(blob)BLOBS.set(ev,blob); recompute();
   const st=game.st; const pIdx=before.cur; log(before.P[pIdx].name+"："+d.label+(d.auto?"（自動）":"（手動）"));
   beep(d.val>0);
   afterChange(pIdx);
@@ -1281,6 +1433,20 @@ function draw(){
   }
 }
 requestAnimationFrame(draw);
+// 鏡頭 2 的畫面：影像、校正格線、這回合的落點
+const view2=$("view2");let v2ctx=view2.getContext("2d");
+new ResizeObserver(()=>{const r=view2.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);view2.width=Math.max(1,Math.round(r.width*dpr));view2.height=Math.max(1,Math.round(r.height*dpr));}).observe(view2);
+(function draw2(){requestAnimationFrame(draw2);if(!cam2.on)return;
+  const W=view2.width,H=view2.height,g=v2ctx;g.setTransform(1,0,0,1,0,0);g.fillStyle="#000";g.fillRect(0,0,W,H);
+  const S=cam2.src,C=cam2.cal;const ready=S.type==="demo"||(S.vid.readyState>=2&&S.vid.videoWidth>0);if(!ready||!S.el)return;
+  const[sw,sh]=S.type==="demo"?[demo.W,demo.H]:[S.vid.videoWidth,S.vid.videoHeight];const sc=Math.min(W/sw,H/sh),f={w:sw*sc,h:sh*sc,x:(W-sw*sc)/2,y:(H-sh*sc)/2};
+  g.drawImage(S.el,f.x,f.y,f.w,f.h);if(!C.Hinv)return;const k=W/600;
+  const bd=(X,Y)=>{const[u,v]=applyH(C.Hinv,X,Y);return[f.x+u*f.w,f.y+v*f.h];};
+  g.strokeStyle=step==="cal"?"rgba(255,230,90,.95)":"rgba(255,230,90,.35)";g.lineWidth=Math.max(1,1.3*k);
+  for(const r of[R.obull,R.tIn,R.tOut,R.dIn,R.dOut]){g.beginPath();for(let i=0;i<=90;i++){const[x,y]=bd(...bpt(i*4,r));i?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();}
+  for(let i=0;i<20;i++){const[x0,y0]=bd(...bpt(i*18-9,R.obull)),[x1,y1]=bd(...bpt(i*18-9,R.dOut));g.beginPath();g.moveTo(x0,y0);g.lineTo(x1,y1);g.stroke();}
+  if(step==="game"&&game.st)shownDarts().forEach(d=>{if(d.x>900||d.fixed||d.fell)return;const[x,y]=bd(d.x,d.y);g.strokeStyle="#4dff9a";g.lineWidth=2.5*k;g.beginPath();g.arc(x,y,7*k,0,7);g.stroke();});
+})();
 function evPos(e){const r=view.getBoundingClientRect(),sx=view.width/r.width;return{x:(e.clientX-r.left)*sx,y:(e.clientY-r.top)*sx};}
 // 只有手動校正模式需要點畫面，其他時候點畫面不會有任何動作
 view.addEventListener("pointerup",e=>{
@@ -1303,11 +1469,19 @@ function syncOpts(){const t=$("gameType").value,is01=/^\d+$/.test(t);$("opts01")
   if(!is01&&document.activeElement!==$("rounds"))$("rounds").value=t==="countup"?8:20;
   const n=+$("nPlayers").value,box=$("names"),old=[...box.querySelectorAll("input")].map(i=>i.value);box.innerHTML="";
   for(let i=0;i<n;i++){const l=document.createElement("label");l.className="field";const s=document.createElement("span");s.textContent="玩家 "+(i+1);const inp=document.createElement("input");inp.type="text";inp.id="name"+i;inp.value=old[i]??(store.get("names",[])[i]||"玩家"+(i+1));inp.oninput=saveSettings;l.append(s,inp);box.appendChild(l);}
-  $("camPick").hidden=$("srcType").value!=="camera";$("demoAngleField").hidden=$("srcType").value!=="demo";}
-function saveSettings(){const prev=store.get("settings",{})||{};store.set("settings",{camId:camPicked||src.type==="camera"?$("camSelect").value:prev.camId,zoom:src.type==="camera"?(src.zoom||1):(prev.zoom||1),srcType:$("srcType").value,camPos:$("camPos").value,gameType:$("gameType").value,nPlayers:$("nPlayers").value,doubleOut:$("doubleOut").checked,doubleIn:$("doubleIn").checked,speak:$("speak").checked,autoBounce:$("autoBounce").checked});
+  $("camPick").hidden=$("srcType").value!=="camera";$("demoAngleField").hidden=$("srcType").value!=="demo";
+  const pc=pcMode(),two=pcTwo(),cam=$("srcType").value==="camera";$("nCamsField").hidden=!pc;$("camPosField").hidden=pc;
+  document.querySelectorAll(".pcOnly").forEach(e=>e.hidden=!pc);document.querySelectorAll(".cam2Only").forEach(e=>e.hidden=!two);
+  $("camPick2").hidden=!two||!cam;$("camPickLab").textContent=pc?"鏡頭 1":"鏡頭";
+  // 兩個鏡頭不能選同一個位置
+  if(two&&$("pos1").value===$("pos2").value){$("pos2").value=["left","right","top"].find(v=>v!==$("pos1").value);}
+  cal.pos=pc?"auto":undefined;cam2.cal.pos="auto";layoutCams();}
+function saveSettings(){const prev=store.get("settings",{})||{};store.set("settings",{camId:camPicked||src.type==="camera"?$("camSelect").value:prev.camId,zoom:src.type==="camera"?(src.zoom||1):(prev.zoom||1),srcType:$("srcType").value,camPos:$("camPos").value,gameType:$("gameType").value,nPlayers:$("nPlayers").value,doubleOut:$("doubleOut").checked,doubleIn:$("doubleIn").checked,speak:$("speak").checked,autoBounce:$("autoBounce").checked,devMode:$("devMode").value,nCams:$("nCams").value,pos1:$("pos1").value,pos2:$("pos2").value,camId2:cam2.on&&cam2.src.type==="camera"?$("camSelect2").value:(prev.camId2||"")});
   store.set("names",[...$("names").querySelectorAll("input")].map(i=>i.value));}
-(function loadSettings(){const s=store.get("settings",null);if(s){for(const k of["srcType","camPos","gameType","nPlayers"])if(s[k])$(k).value=s[k];for(const k of["doubleOut","doubleIn","speak","autoBounce"])if(k in s)$(k).checked=s[k];}
+(function loadSettings(){const s=store.get("settings",null);if(s){for(const k of["srcType","camPos","gameType","nPlayers","devMode","nCams","pos1","pos2"])if(s[k])$(k).value=s[k];for(const k of["doubleOut","doubleIn","speak","autoBounce"])if(k in s)$(k).checked=s[k];}
+  if(!s||!s.devMode)$("devMode").value=matchMedia("(pointer:fine)").matches&&!/Android|iPhone|iPad/i.test(navigator.userAgent)?"pc":"phone";
   if(!window.isSecureContext&&location.protocol!=="file:"){$("srcType").value="demo";}})();
+for(const id of["devMode","nCams","pos1","pos2","camSelect2"])$(id).addEventListener("change",()=>{if(id==="pos2"&&$("pos1").value===$("pos2").value)$("pos1").value=["left","right","top"].find(v=>v!==$("pos2").value);syncOpts();saveSettings();});
 for(const id of["srcType","camPos","gameType","nPlayers","doubleOut","doubleIn","speak","demoAngle"])$(id).addEventListener("change",()=>{syncOpts();saveSettings();if(["gameType","nPlayers","doubleOut","doubleIn"].includes(id)&&game.cfg&&!game.events.length)startGame();});
 $("rounds").addEventListener("change",()=>{if(game.cfg&&!game.events.length)startGame();});
 $("autoBounce").addEventListener("change",saveSettings);
@@ -1315,7 +1489,7 @@ $("autoDetect").addEventListener("change",()=>{det.lastStatus="";renderStatus(""
 syncOpts();
 if(restoreGame())toast("已接續上次沒打完的比賽。要重來請按右上角 ⚙ →「重新開局」。",4000);
 if("serviceWorker" in navigator&&window.isSecureContext&&location.protocol!=="file:"&&location.hostname!=="localhost"){navigator.serviceWorker.register("sw.js").catch(()=>{});}
-window.__dart={scoreAt,replay,checkout,demo,det,game,cal,auto,runAuto,fitH,applyH,invH};
+window.__dart={cam2,demo2,scoreAt,replay,checkout,demo,det,game,cal,auto,runAuto,fitH,applyH,invH};
 </script>
 </body>
 </html>
