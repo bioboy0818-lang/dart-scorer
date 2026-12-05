@@ -289,7 +289,7 @@ input.sw:checked{background:var(--green)} input.sw:checked::after{left:21px;back
       <div class="row" id="names"></div>
       <label class="chk"><input type="checkbox" id="speak" checked> 語音報分</label>
       <p class="note">架設小提醒：鏡頭（或手機夾）最好鎖在靶架或靶的外框上，不要用另外一支腳架。鏡頭跟靶一起晃，畫面上的位置就不會偏；就算被震得偏了一點，程式也會自動對齊。</p>
-      <p class="hint" id="appVer" style="text-align:right;margin-top:14px;opacity:.6">實拍偵測計分 V2.02</p>
+      <p class="hint" id="appVer" style="text-align:right;margin-top:14px;opacity:.6">實拍偵測計分 V2.03</p>
     </div>
 
     <!-- 校正 -->
@@ -304,6 +304,9 @@ input.sw:checked{background:var(--green)} input.sw:checked::after{left:21px;back
         <div class="zoomrow"><button id="zoomMinus" aria-label="縮小倍率">－</button><input type="range" id="zoomRange" min="0.5" max="2" step="0.1" value="1"><button id="zoomPlus" aria-label="放大倍率">＋</button></div>
         <div class="zoomrow ticks"><span>0.5x</span><span>1x</span><span>1.5x</span><span>2x</span></div>
       </div>
+      <label class="field" id="calTargetField" hidden><span>要調整</span>
+        <select id="calTarget"><option value="1">鏡頭 1</option><option value="2">鏡頭 2</option></select>
+      </label>
       <div class="btns">
         <button id="btnAuto">重新自動校正</button>
         <button class="primary" id="btnCalDone" disabled>完成，開始比賽</button>
@@ -955,7 +958,7 @@ function setupAdvice(Hn,cut){
 function renderSetupCheck(Hn,cut){const ul=$("setupCheck");ul.innerHTML="";const list=setupAdvice(Hn,cut);ul.hidden=!list.length;
   for(const a of list){const li=document.createElement("li");li.className=a.k;const b=document.createElement("b");b.textContent=(a.k==="ok"?"✓ ":a.k==="warn"?"⚠ ":"")+a.t;li.append(b,document.createTextNode(a.m));ul.appendChild(li);}}
 // 校正頁面沒有找到靶時，每秒自動再試一次
-setInterval(()=>{if(step==="cal"&&!cal.ok&&!cal.manual&&src.type)runAuto(true);if(step==="cal"&&cam2.on&&!cam2.cal.ok)cam2.calibrate();},1200);
+setInterval(()=>{if(step==="cal"&&!cal.ok&&!cal.manual&&src.type)runAuto(true);if(step==="cal"&&cam2.on&&!cam2.cal.ok&&!cam2.cal.manual)cam2.calibrate();},1200);
 
 /* ========== 校正資料 ========== */
 const cal={pts:[],H:null,Hinv:null,ok:false,manual:false,cam:null,partial:false,
@@ -987,17 +990,25 @@ function camModel(Hn){
   const side=C[2]>0?1:-1;
   return{f,pose:{x:C[0],y:C[1],z:Math.abs(C[2])},project(X,Y,Z){const z=Z*side;const p=[r1[0]*X+r2[0]*Y+r3[0]*z+t[0],r1[1]*X+r2[1]*Y+r3[1]*z+t[1],r1[2]*X+r2[2]*Y+r3[2]*z+t[2]];return[(f*p[0]/p[2]+W/2)/W,(f*p[1]/p[2]+Hh/2)/Hh];}};
 }
-$("btnAuto").onclick=()=>{if(cam2.on){cam2.cal.ok=false;cam2.calibrate();}cal.manual=false;$("manualNote").hidden=true;cal.ok=false;$("calMsg").textContent="正在尋找鏢靶…";$("calMsg").className="calmsg";runAuto(false);};
+// 雙鏡頭時：重新自動校正、微調、手動點四點只作用在「要調整」選的那個鏡頭
+const calTgt2=()=>cam2.on&&$("calTarget").value==="2";
+// 鏡頭 2 換上新的校正（微調或手動點四點之後）
+function setCam2H(Hb2i){cam2.use(()=>{cal.Hinv=Hb2i;cal.H=invH(Hb2i);cal.cam=camModel(Hb2i);cal.ok=!!cal.H;cam2.det.buildMask();
+  try{const{cls,W,H}=auto.classify();cam2.q0=auto.quality(mul3([W,0,0,0,H,0,0,0,1],cal.Hinv),sampleFn(atFn(cls,W,H)),EXPECT);}catch(e){cam2.q0=0;}});}
+$("calTarget").addEventListener("change",()=>{$("manualNote").hidden=!(calTgt2()?cam2.cal.manual:cal.manual);});
+$("btnAuto").onclick=()=>{if(calTgt2()){cam2.cal.manual=false;cam2.cal.ok=false;$("manualNote").hidden=true;cam2.calibrate();return;}cal.manual=false;$("manualNote").hidden=true;cal.ok=false;$("calMsg").textContent="正在尋找鏢靶…";$("calMsg").className="calmsg";runAuto(false);};
 $("btnCalDone").onclick=()=>{if(cam2.on&&!cam2.cal.ok)toast("鏡頭 2 還沒找到靶，先只用鏡頭 1 偵測",3500);store.set("cal."+src.type,cal.Hinv);recal.baseline();if(!game.cfg)startGame();setStep("game");};
-$("btnManualCal").onclick=()=>{cal.manual=true;cal.ok=false;cal.pts=[];cal.H=cal.Hinv=null;$("btnCalDone").disabled=true;$("manualNote").hidden=false;const m=$("calMsg");m.className="calmsg";m.textContent="手動模式：請依序點 20、6、3、11 的雙倍外緣。";};
+$("btnManualCal").onclick=()=>{if(calTgt2()){Object.assign(cam2.cal,{manual:true,ok:false,pts:[],H:null,Hinv:null});$("manualNote").hidden=false;const m=$("cal2Msg");m.className="calmsg";m.textContent="鏡頭 2 手動模式：請在鏡頭 2 的畫面上依序點 20、6、3、11 的雙倍外緣。";return;}
+  cal.manual=true;cal.ok=false;cal.pts=[];cal.H=cal.Hinv=null;$("btnCalDone").disabled=true;$("manualNote").hidden=false;const m=$("calMsg");m.className="calmsg";m.textContent="手動模式：請依序點 20、6、3、11 的雙倍外緣。";};
 document.querySelectorAll("[data-n]").forEach(b=>b.addEventListener("click",()=>nudge(b.dataset.n)));
 function nudge(kind){
-  if(!cal.Hinv)return;let H=cal.Hinv;const step=.004;
+  const two=calTgt2();const H0=two?cam2.cal.Hinv:cal.Hinv;if(!H0)return;let H=H0;const step=.004;
   const pre=(M)=>{H=mul3(M,H);},post=(M)=>{H=mul3(H,M);};
   const rot=(deg)=>{const c=Math.cos(deg*D2R),s=Math.sin(deg*D2R);post([c,-s,0,s,c,0,0,0,1]);};
   const sc=k=>post([k,0,0,0,k,0,0,0,1]);
   ({up:()=>pre([1,0,0,0,1,-step,0,0,1]),down:()=>pre([1,0,0,0,1,step,0,0,1]),left:()=>pre([1,0,-step,0,1,0,0,0,1]),right:()=>pre([1,0,step,0,1,0,0,0,1]),
     cw:()=>rot(-.6),ccw:()=>rot(.6),big:()=>sc(1.006),small:()=>sc(1/1.006),"seg+":()=>rot(-36),"seg-":()=>rot(36)})[kind]();
+  if(two){setCam2H(H);return;}
   cal.setH(H);cal.ok=true;
 }
 
@@ -1442,6 +1453,7 @@ function posWarn(cm,pos){if(!cm||!cm.pose)return"";const{x,y,z}=cm.pose;const si
   return side===pos?"":"（畫面看起來鏡頭在靶的"+(POSNAME[side]||"下方")+"，跟設定的「"+POSNAME[pos]+"」不同，請確認）";}
 const demo2Angle=()=>{const a=$("demoAngle").value;return a==="right"?"side":a==="side"?"right":"side";};
 function layoutCams(){document.body.classList.toggle("two",cam2.on);$("viewwrap2").hidden=!cam2.on;$("cal2Msg").hidden=!cam2.on;
+  $("calTargetField").hidden=!cam2.on;if(!cam2.on)$("calTarget").value="1";
   const pc=pcMode();$("camTag1").hidden=!pc;$("camTag1").textContent="鏡頭 1・"+POSNAME[$("pos1").value];$("camTag2").textContent="鏡頭 2・"+POSNAME[$("pos2").value];}
 
 /* ========== 比賽 ========== */
@@ -1670,7 +1682,9 @@ new ResizeObserver(()=>{const r=view2.getBoundingClientRect(),dpr=Math.min(2,win
   const W=view2.width,H=view2.height,g=v2ctx;g.setTransform(1,0,0,1,0,0);g.fillStyle="#000";g.fillRect(0,0,W,H);
   const S=cam2.src,C=cam2.cal;const ready=S.type==="demo"||(S.vid.readyState>=2&&S.vid.videoWidth>0);if(!ready||!S.el)return;
   const[sw,sh]=S.type==="demo"?[demo.W,demo.H]:S.el===cropCanvas2?[cropCanvas2.width||1,cropCanvas2.height||1]:[S.vid.videoWidth,S.vid.videoHeight];const sc=Math.min(W/sw,H/sh),f={w:sw*sc,h:sh*sc,x:(W-sw*sc)/2,y:(H-sh*sc)/2};
-  g.drawImage(S.el,f.x,f.y,f.w,f.h);if(!C.Hinv)return;const k=W/600;
+  g.drawImage(S.el,f.x,f.y,f.w,f.h);cam2.fit=f;const k=W/600;
+  if(C.manual&&!C.Hinv){g.fillStyle="#ffe65a";for(const[u,v]of C.pts){g.beginPath();g.arc(f.x+u*f.w,f.y+v*f.h,5*k,0,7);g.fill();}}
+  if(!C.Hinv)return;
   const bd=(X,Y)=>{const[u,v]=applyH(C.Hinv,X,Y);return[f.x+u*f.w,f.y+v*f.h];};
   g.strokeStyle=step==="cal"?"rgba(255,230,90,.95)":"rgba(255,230,90,.35)";g.lineWidth=Math.max(1,1.3*k);
   for(const r of[R.obull,R.tIn,R.tOut,R.dIn,R.dOut]){g.beginPath();for(let i=0;i<=90;i++){const[x,y]=bd(...bpt(i*4,r));i?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();}
@@ -1682,6 +1696,15 @@ function evPos(e){const r=view.getBoundingClientRect(),sx=view.width/r.width;ret
 view.addEventListener("pointerup",e=>{
   if(step!=="cal"||!cal.manual||!src.type)return;e.preventDefault();
   if(cal.pts.length<4){const p=evPos(e);cal.pts.push(d2n(p.x,p.y));if(cal.pts.length===4){cal.fromPts();const m=$("calMsg");m.className="calmsg ok";m.textContent="四點完成，可用微調按鈕對齊格線。";}}
+});
+
+// 鏡頭 2 的手動校正：在鏡頭 2 的畫面上點四點
+view2.addEventListener("pointerup",e=>{
+  if(step!=="cal"||!cam2.on||!cam2.cal.manual||!cam2.fit||cam2.cal.pts.length>=4)return;e.preventDefault();
+  const r=view2.getBoundingClientRect(),sx=view2.width/r.width,x=(e.clientX-r.left)*sx,y=(e.clientY-r.top)*sx,f=cam2.fit;
+  cam2.cal.pts.push([(x-f.x)/f.w,(y-f.y)/f.h]);
+  if(cam2.cal.pts.length===4){const H=homography(cam2.cal.pts,CAL_TARGETS);const Hi=H&&invH(H);const m=$("cal2Msg");
+    if(Hi){setCam2H(Hi);m.className="calmsg ok";m.textContent="鏡頭 2：四點完成，可用微調按鈕對齊格線。";}else{cam2.cal.pts=[];m.className="calmsg err";m.textContent="鏡頭 2：四點對不起來，請重新點。";}}
 });
 
 /* ========== 步驟與設定 ========== */
