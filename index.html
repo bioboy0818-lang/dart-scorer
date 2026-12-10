@@ -180,7 +180,7 @@ input.sw:checked{background:var(--green)} input.sw:checked::after{left:21px;back
 <body>
 <div class="app">
   <header>
-    <h1>實拍偵測<span>計分</span> <small class="ver" id="appVer">V4.00</small></h1>
+    <h1>實拍偵測<span>計分</span> <small class="ver" id="appVer">V4.01</small></h1>
     <span class="campill" id="camPill" hidden>● 鏡頭穩定</span>
     <nav class="steps" id="stepsNav" aria-label="步驟">
       <button id="tab-setup" aria-current="true">1 設定</button>
@@ -1316,7 +1316,10 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
       let ok=0,was=0;for(const j of b){if(this.pxE(cur,j,off)<=this.T*1.3)ok++;if(this.ref&&this.px(this.ref,this.emptyRef,j,offR)>this.T)was++;}
       if(ok>=b.length*.75&&(!this.ref||was>=b.length*.3)&&this.tipRestored(cur,b,off))out.push({ev,blob:b});}
     return out;},
-  isRemoval(cur,blob){if(!blob||!blob.length)return false;const off=this.offset(cur,this.emptyRef);let ok=0;for(const i of blob)if(this.pxE(cur,i,off)<=this.T*1.3)ok++;return ok>=blob.length*.7;},
+  // 變回空靶：這些像素要「明顯比較像空靶、不像參考畫面」才算。
+  // 黑鏢插在黑色區塊上變化很淡，跟空靶也只差一點點，以前會被當成「變回空靶」而漏判（V4.00 紀錄 8 鏢沒偵測到）
+  isRemoval(cur,blob){if(!blob||!blob.length||!this.ref)return false;const off=this.offset(cur,this.emptyRef),oR=this.offset(cur,this.ref);let ok=0;
+    for(const i of blob){const e=this.pxE(cur,i,off);if(e<=this.T*1.3&&e<=this.px(cur,this.ref,i,oR)*.5)ok++;}return ok>=blob.length*.7;},
   // 找出「跟空靶不同、也跟拔鏢前不同」的區塊：拔掉前面的鏢後才露出來的鏢
   // 回合提早結束後（還沒丟滿三鏢就開始拔），檢查靶上有沒有「不屬於已計分的鏢」的鏢：
   // 通常是被前面的鏢擋住、拔掉前面那支才露出來的鏢
@@ -1382,10 +1385,10 @@ const det={canvas:document.createElement("canvas"),ctx:null,PH:360,mask:null,mas
     const W=PW,H=this.PH,d=this.tipDir;if(!d)return tip;
     let ext=0;for(const i of blob){const e=-((i%W-tip[0]*W)*d[0]+(((i/W)|0)-tip[1]*H)*d[1]);if(e<ext)ext=e;} // 區塊沿著鏢身方向的長度（負值）
     // 鏡頭離靶很近時鏢身投影很長，常常只看到白色尾翼：延伸距離加長，細鏢桿、鏢針中間斷掉幾格也繼續找（第 21 項）
-    const len=this.tipLen||60,maxLen=Math.max(6,len*1.3+ext),gap=Math.max(3,Math.round(len*.1)),lat=len>80?[-2,-1,0,1,2]:[-1,0,1];
+    const len=this.tipLen||60,maxLen=Math.max(6,len*1.0+ext),gap=Math.max(3,Math.round(len*.1)),lat=len>80?[-2,-1,0,1,2]:[-1,0,1];
     const tl=ref===this.tolRef,nx=-d[1],ny=d[0],T=this.T*(tl?.35:.55);let x=tip[0]*W,y=tip[1]*H,miss=0,last=0,run=0;
     for(let k=1;k<=maxLen;k++){const px=x-d[0]*k,py=y-d[1]*k;let hit=false;
-      for(const w of lat){const xx=Math.round(px+nx*w),yy=Math.round(py+ny*w);if(xx<0||yy<0||xx>=W||yy>=H)continue;const i=yy*W+xx;if(this.mask[i]&&(tl?this.pxT(cur,ref,i,off):this.px(cur,ref,i,off))>T&&!this.isShadow(cur,ref,i)){hit=true;break;}}
+      for(const w of lat){const xx=Math.round(px+nx*w),yy=Math.round(py+ny*w);if(xx<0||yy<0||xx>=W||yy>=H)continue;const i=yy*W+xx,k3=i*3,dk=ref[k3]+ref[k3+1]+ref[k3+2]<150;if(this.mask[i]&&(tl?this.pxT(cur,ref,i,off):this.px(cur,ref,i,off))>(dk?T*.75:T)&&!this.isShadow(cur,ref,i)){hit=true;break;}}
       // 斷掉後要連續兩格都有變化才算接上（避免跳到旁邊的雜訊）
       if(hit){if(miss>0)run=0;run++;if(miss===0||run>=2)last=k;miss=0;}else if(++miss>gap)break;}
     if(last<2)return tip;
@@ -1695,7 +1698,7 @@ $("btnMiss").onclick=()=>{if(!game.st)return;const ids=shownEventIdx();if(!ids.l
 $("btnNext").onclick=()=>{if(!game.st)return;
   if(det.state!=="clear"&&!game.showingPrev){const p=game.st.cur;game.events.push({t:"end"});recompute();afterChange(p);}
   det.state="clear";onCleared(false);};
-$("btnInput").onclick=()=>{closeMenu();if(blocked())return toast("請先拔鏢");openPad(-1);};
+$("btnInput").onclick=()=>{closeMenu();if(!canAddAt())return toast("這一組已經有三鏢了");openPad(-1);};
 $("btnUndo").onclick=()=>{closeMenu();if(!game.events.length)return;const e=game.events.pop();editLog("復原",e.label||"結束回合","");recompute();log("復原："+(e.label||"結束回合"));
   if(e.auto&&BLOBS.has(e))det.turnBlobs=det.turnBlobs.filter(b=>b!==BLOBS.get(e));
   if(!game.st.turnEnded){det.state="ready";det.ref=null;}};
@@ -1794,7 +1797,7 @@ function padDelete(){const idx=shownEventIdx()[pad.k];closePad();if(idx==null)re
 function closePad(){$("sheet").hidden=true;}
 function padPick(seg,mult){
   const d=makeDart(seg,mult);closePad();
-  if(pad.k<0){editLog("手動輸入","",d.label);addDart({x:999,y:999,...d,auto:false});return;}
+  if(pad.k<0){addManual(d);return;}
   const idx=shownEventIdx()[pad.k];if(idx==null)return;
   const wasEnded=game.st.turnEnded;const p=game.showingPrev?(game.st.cur-1+game.st.P.length)%game.st.P.length:game.st.cur;
   setActual(idx,d,null);
@@ -1813,8 +1816,23 @@ function startPick(k){const idx=shownEventIdx()[k];if(idx==null)return;pickPos={
 // 點第幾鏢：先進入「在畫面上點落點」；同一鏢再點一次就改用按鍵選分數；Esc 取消
 function chipTap(k){if(!cal.H)return openPad(k);const idx=shownEventIdx()[k];if(pickPos&&pickPos.ev===game.events[idx]){pickPos=null;$("toast").hidden=true;renderScore();return openPad(k);}startPick(k);}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&pickPos){pickPos=null;renderScore();}});
-function pickAt(Hm,u,v){if(!pickPos)return;const ev=pickPos.ev,idx=game.events.indexOf(ev);pickPos=null;if(idx<0||!Hm)return renderScore();
+function pickAt(Hm,u,v){if(!pickPos)return;if(pickPos.add){pickPos=null;if(!Hm)return renderScore();const[x,y]=applyH(Hm,u,v);const s=scoreAt(x,y);addManual({...s,ax:x,ay:y});toast("補上沒偵測到的一鏢："+s.label,1500);return;}
+  const ev=pickPos.ev,idx=game.events.indexOf(ev);pickPos=null;if(idx<0||!Hm)return renderScore();
   const[x,y]=applyH(Hm,u,v);const s=scoreAt(x,y);setActual(idx,s,[x,y]);toast("實際落點："+s.label,1500);}
+// 系統沒偵測到的鏢（漏判）：可以補在這一組；這一組已經結束（還沒拔鏢）但不滿三鏢，也可以補進去
+function canAddAt(){const st=game.st;if(!st)return false;if(!game.showingPrev&&det.state!=="clear")return st.turn.length<3;
+  const last=game.events[game.events.length-1];const n=shownDarts().length;return n<3&&(!last||last.t==="end"||n===0);}
+function emptyTap(k){if(pickPos&&pickPos.add&&pickPos.k===k){pickPos=null;$("toast").hidden=true;renderScore();return openPad(-1);}
+  if(!cal.H)return openPad(-1);pickPos={k,add:true};toast("第 "+(k+1)+" 鏢：請在鏡頭畫面上點鏢尖的實際位置",2500);renderScore();}
+function addManual(d){const ev={t:"dart",ts:Date.now(),x:999,y:999,...d,auto:false};if(d.ax==null)ev.fixed=true;editLog("手動輸入","",d.label);
+  const st=game.st,ended=game.showingPrev||det.state==="clear",last=game.events[game.events.length-1];
+  if(ended&&last&&last.t==="end"&&shownDarts().length){ // 補進剛結束的那一組（插在「結束」前面；補滿三鏢就不需要「結束」）
+    const evs=game.events.slice(0,-1);evs.push(ev);game.events=replay(game.cfg,evs).turnEnded?evs:evs.concat([last]);recompute();}
+  else{game.events.push(ev);recompute();}
+  log("第 "+(groupedDarts(game.events).find(q=>q.ev===ev)||{g:"?"}).g+" 組：補上 "+d.label+"（系統沒偵測到）");beepFor(d);
+  // 把這支鏢當成參考畫面的一部分，之後不會再被偵測成新的一鏢
+  if(!ended&&det.mask&&src.ready()&&det.state==="ready"){det.ref=det.grab();det.stable=0;}
+  if(game.st.turnEnded&&!ended)afterChange(game.st.cur);else renderScore();}
 function shownDarts(){const st=game.st;if(!st)return[];if(st.turn.length)return st.turn;if(game.showingPrev){const p=st.finished&&st.winner>=0&&st.lastMsg==="GAME SHOT"?st.P[st.cur]:st.P[(st.cur-1+st.P.length)%st.P.length];return(p.lastTurn||{darts:[]}).darts;}return[];}
 function shownEventIdx(){const n=shownDarts().length;const out=[];for(let i=game.events.length-1;i>=0&&out.length<n;i--){const e=game.events[i];if(e.t==="end"){if(out.length)break;continue;}out.unshift(i);}return out;}
 
@@ -1836,12 +1854,13 @@ function renderScore(){
       else{b.append(d.label);cap.textContent="第 "+(k+1)+" 鏢"+(d.bounce?"・彈出":d.revealed?"・補抓":"");}
       if(pickPos&&pickPos.ev&&game.events[shownEventIdx()[k]]===pickPos.ev){cap.textContent="請點畫面…";b.style.outline="3px solid var(--warn)";}
       b.onclick=()=>chipTap(k);}
+    else if(k===show.length&&canAddAt()){const sel=pickPos&&pickPos.add&&pickPos.k===k;b.className="chip empty";b.append("＋");cap.textContent=sel?"請點畫面…":"第 "+(k+1)+" 鏢・沒偵測到？";if(sel)b.style.outline="3px solid var(--warn)";b.onclick=()=>emptyTap(k);}
     else{b.className="chip empty";b.append("–");cap.textContent="第 "+(k+1)+" 鏢";b.disabled=true;}
     b.appendChild(cap);chips.appendChild(b);}
   let co;
-  if(pickPos)co="第 "+(pickPos.k+1)+" 鏢：請用滑鼠在鏡頭畫面上點鏢尖的實際位置（再點一次格子改用按鍵選分數）";
+  if(pickPos)co="第 "+(pickPos.k+1)+" 鏢："+(pickPos.add?"系統沒偵測到，":"")+"請用滑鼠在鏡頭畫面上點鏢尖的實際位置（再點一次格子改用按鍵選分數）";
   else if(det.state==="clear"||game.showingPrev)co="這一組結束，拔鏢後自動清空，進下一組";
-  else co="判錯的鏢：先點上面第幾鏢，再在鏡頭畫面上點實際落點";
+  else co="判錯的鏢：先點上面第幾鏢，再在鏡頭畫面上點實際落點；沒偵測到的鏢點「＋」";
   const cl=$("coline");cl.textContent=co;cl.className="coline cn";document.body.classList.toggle("picking",!!pickPos);
 }
 
